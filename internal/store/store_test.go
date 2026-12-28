@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/raymondcsirak/hapm/internal/config"
 )
@@ -217,5 +218,27 @@ func TestResetPassword(t *testing.T) {
 	}
 	if _, err := s.Login(t.Context(), name, password); err != nil {
 		t.Errorf("the new password does not work: %v", err)
+	}
+}
+
+// A login that checked the old password must not get a session after a reset.
+func TestLoginDuringReset(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "hapm.db"))
+	if err := s.CreateFirstUser(t.Context(), "me", "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock() // holds the login back after its password check
+	result := make(chan error)
+	go func() {
+		_, err := s.Login(t.Context(), "me", "correct horse")
+		result <- err
+	}()
+	time.Sleep(time.Second)
+	if _, err := s.db.Exec("UPDATE users SET password_hash = 'new'"); err != nil {
+		t.Error(err)
+	}
+	s.mu.Unlock()
+	if err := <-result; !errors.Is(err, ErrBadLogin) {
+		t.Errorf("got %v, want %v", err, ErrBadLogin)
 	}
 }
