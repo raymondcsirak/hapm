@@ -31,10 +31,10 @@ Each milestone ends with something that runs.
 
 The image starts HAProxy and the app. One hard-coded proxy host goes through the full apply pipeline. HTTP only.
 
-- [ ] Container starts HAProxy from a seed config, with no database present
-- [ ] Killing the app does not interrupt traffic
-- [ ] An invalid config, or a port already in use, is rejected with no dropped connections
-- [ ] CI builds the image and runs these checks against real HAProxy
+- [x] Container starts HAProxy from a seed config, with no database present
+- [x] Killing the app does not interrupt traffic
+- [x] An invalid config, or a port already in use, is rejected with no dropped connections
+- [x] CI builds the image and runs these checks against real HAProxy
 
 ### M1: Proxy hosts over HTTP
 
