@@ -138,6 +138,18 @@ func TestValidateRejects(t *testing.T) {
 	}
 }
 
+func TestChallengeDomains(t *testing.T) {
+	s := sample()
+	s.Certificates[1].Domains = []string{"www.pending.example.com", "pending.example.com", "secure.example.com"}
+	files, err := Render(s, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := files["maps/acme.map"], "secure.example.com 1\nwww.pending.example.com 1\npending.example.com 1\n"; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestCovers(t *testing.T) {
 	c := Certificate{Domains: []string{"example.com", "*.example.com"}}
 	for domain, want := range map[string]bool{"example.com": true, "a.example.com": true, "*.example.com": true, "a.b.example.com": false, "*.a.example.com": false, "com": false} {

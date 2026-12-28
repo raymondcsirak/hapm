@@ -63,6 +63,7 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 			add("maps/hsts.map", "%s 1", key)
 		}
 	}
+	managed := map[string]bool{} // two certificates can have the same domain
 	for _, c := range s.Certificates {
 		if used[c.ID] {
 			file := fmt.Sprintf("certs/%d.pem", c.ID)
@@ -71,7 +72,8 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 		}
 		if c.Source == SourceACME && c.Challenge == HTTP01 {
 			for _, d := range c.Domains {
-				if !strings.Contains(files["maps/acme.map"], d+" 1\n") {
+				if !managed[d] {
+					managed[d] = true
 					add("maps/acme.map", "%s 1", d)
 				}
 			}
