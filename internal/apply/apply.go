@@ -64,6 +64,32 @@ func (p *Pipeline) Apply(ctx context.Context, s config.State, commit func() erro
 	return p.apply(ctx, files, s.Ports(), commit)
 }
 
+// Check reports whether HAProxy could run the state here. It changes nothing.
+func (p *Pipeline) Check(ctx context.Context, s config.State) error {
+	files, err := config.Render(s, unresolved(ctx, s))
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	name, err := p.write(ctx, files, s.Ports())
+	if err != nil {
+		return err
+	}
+	return errors.Join(p.preflightNew(s.Ports()), os.RemoveAll(filepath.Join(p.Dir, name)))
+}
+
+// preflightNew checks the ports that the current config does not have open.
+func (p *Pipeline) preflightNew(ports []int) error {
+	open, err := p.currentPorts()
+	if err != nil {
+		return err
+	}
+	return preflight(slices.DeleteFunc(slices.Clone(ports), func(port int) bool {
+		return slices.Contains(open, port)
+	}))
+}
+
 func (p *Pipeline) apply(ctx context.Context, files config.Files, ports []int, commit func() error) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -91,13 +117,7 @@ func (p *Pipeline) apply(ctx context.Context, files config.Files, ports []int, c
 	discard := func(err error) error {
 		return errors.Join(err, os.RemoveAll(filepath.Join(p.Dir, name)))
 	}
-	open, err := p.currentPorts()
-	if err != nil {
-		return discard(err)
-	}
-	if err := preflight(slices.DeleteFunc(slices.Clone(ports), func(port int) bool {
-		return slices.Contains(open, port)
-	})); err != nil {
+	if err := p.preflightNew(ports); err != nil {
 		return discard(err)
 	}
 

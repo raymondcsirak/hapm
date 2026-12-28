@@ -31,9 +31,12 @@ var schema3 string
 //go:embed schema4.sql
 var schema4 string
 
+//go:embed schema5.sql
+var schema5 string
+
 // migrations run in order, once each. Append to the list; never edit an entry
 // that was released.
-var migrations = []string{schema, schema2, schema3, schema4}
+var migrations = []string{schema, schema2, schema3, schema4, schema5}
 
 const keepApplies = 100
 
@@ -49,6 +52,7 @@ func (e *InvalidError) Unwrap() error { return e.Err }
 // Store is safe for concurrent use.
 type Store struct {
 	db   *sql.DB
+	dir  string // of the database
 	box  *box
 	base config.State // what does not come from the database, such as ports
 	// Serialises writes. A config change holds its transaction during a reload,
@@ -73,7 +77,7 @@ func Open(ctx context.Context, path string, base config.State) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, base: base}
+	s := &Store{db: db, dir: filepath.Dir(path), base: base}
 	var secrets bool
 	err = s.write(ctx, func(tx *sql.Tx) (err error) {
 		if err := migrate(tx); err != nil {
@@ -83,7 +87,7 @@ func Open(ctx context.Context, path string, base config.State) (*Store, error) {
 		return err
 	})
 	if err == nil {
-		s.box, err = openBox(filepath.Join(filepath.Dir(path), "secret.key"), !secrets)
+		s.box, err = openBox(filepath.Join(s.dir, keyFile), !secrets)
 	}
 	if err != nil {
 		db.Close()

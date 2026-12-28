@@ -9,6 +9,9 @@ RUN npm ci
 COPY internal/api/openapi.yaml /src/internal/api/
 COPY web ./
 RUN npm run build
+RUN for d in $(npm ls --omit=dev --all --parseable | tail -n +2); do \
+        mkdir -p "/out/licenses/web/$(basename "$d")" && cp "$d"/LICENSE* "/out/licenses/web/$(basename "$d")/" || exit 1; \
+    done
 
 FROM ${GO_IMAGE} AS build
 WORKDIR /src
@@ -19,7 +22,15 @@ COPY internal internal
 COPY web/web.go web/
 COPY --from=web /src/web/dist web/dist
 ENV CGO_ENABLED=0
-RUN go build -trimpath -ldflags="-s -w" -o /out/hapm ./cmd/hapm
+ARG VERSION=dev
+RUN go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/hapm ./cmd/hapm
+# A few modules have no licence file. The list has their names.
+RUN mkdir -p /out/licenses/go && cp "$(go env GOROOT)/LICENSE" /out/licenses/go/ \
+    && go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/hapm | sort -u | while read -r path version dir; do \
+        echo "$path $version" >> /out/licenses/go/modules.txt; \
+        mkdir -p "/out/licenses/go/$path"; \
+        find "$dir" -maxdepth 1 -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' -o -iname 'notice*' \) -exec cp {} "/out/licenses/go/$path/" \; ; \
+    done
 RUN for p in apply api acme; do go test -c -o /out/$p.test ./internal/$p || exit 1; done
 
 # Let's Encrypt's test server, with its DNS server.
@@ -58,6 +69,10 @@ RUN set -e; \
     rm s6-overlay*
 COPY rootfs /
 COPY --from=build /out/hapm /usr/local/bin/hapm
+COPY LICENSE /usr/share/licenses/hapm/
+COPY --from=web /out/licenses /usr/share/licenses/
+COPY --from=build /out/licenses /usr/share/licenses/
+RUN echo "HAProxy ${HAPROXY_VERSION}, unmodified. Source: ${HAPROXY_URL}" > /usr/share/licenses/haproxy/SOURCE
 # Both run as non-root. Docker opens low ports for everyone on its own networks,
 # but not on the host's.
 RUN apk add --no-cache --virtual .setcap libcap \

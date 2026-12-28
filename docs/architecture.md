@@ -76,7 +76,7 @@ Every config change takes this path, one at a time behind a mutex.
 | 4. Preflight | Bind and release every **newly added** port | Roll back, name the port |
 | 5. Switch | Atomically repoint `current` | Roll back |
 | 6. Reload | Send `reload` to the master socket and read `Success=` | Repoint `current` to the previous generation, roll back |
-| 7. Commit | Commit the transaction, record history and audit entry | Repoint, reload the previous generation |
+| 7. Commit | Commit the transaction, record history | Repoint, reload the previous generation |
 
 Step 4 is there because `haproxy -c` does not notice a busy port, and a reload that fails on a busy port refuses all new connections for about two seconds. See [HAProxy behaviour](haproxy-behaviour.md). It also misses maps that point to missing backends. Validation refuses a host whose backend does not exist, and a test checks the rendered map. A small race remains if another process takes the port between steps 4 and 6.
 
@@ -152,9 +152,9 @@ On a Docker network, servers can be container names. HAProxy starts even if a na
 | `acme_accounts` | authority, encrypted key |
 | `dns_credentials` | provider, encrypted values |
 | `access_lists` | name, allow and deny rules, users with password hashes, skip_password |
-| `users`, `sessions` | password hash, role |
+| `users`, `sessions` | password hash; every user can do everything |
 | `applies` | action, error, state snapshot, user, time |
-| `audit_log` | user, action, object, time |
+| `activity` | user, client address, action, time; the last 1000 logins and other actions that are not in `applies` |
 
 [schema.sql](../internal/store/schema.sql) and the numbered files after it have the part that exists. The other fields and tables arrive with their milestones.
 
@@ -176,6 +176,17 @@ On a Docker network, servers can be container names. HAProxy starts even if a na
 
 All of them respect server weights. `source` and `uri` use consistent hashing, so losing a server moves only the clients or URLs it had. HAProxy's `first` is left out because it needs a connection limit per server.
 
+### Restoring a backup
+
+A restore replaces the database file, so it cannot be a change like the others:
+
+1. Decrypt the file into a new directory in `/data`, open it as a database, and bring its schema up to date.
+2. Render its config and run every check of the apply pipeline, without switching to it.
+3. Rename the directory to `/data/restore` and exit. HAProxy keeps running, and s6 starts HAPM again.
+4. At the start, before the database is opened, HAPM moves the files into place and then applies the config as always.
+
+Until step 3, a failure changes nothing. Step 4 can be interrupted and starts over. The previous files stay in `/data` with the ending `.before-restore`.
+
 ## API
 
 REST and JSON under `/api/v1`, described in [openapi.yaml](../internal/api/openapi.yaml), which will also generate the UI's client. The UI uses only this API. Writes go through the apply pipeline synchronously and return either the new state or the reason it was rejected.
@@ -188,6 +199,8 @@ The admin UI controls all inbound traffic and holds private keys, so treat it as
 - **Sessions** use HttpOnly, SameSite cookies, last 30 days, and are stored as hashes. Logins are limited to five per minute and address. Requests from other sites are refused.
 - **The admin port speaks plain HTTP**, so use it on a trusted network or through an SSH tunnel or VPN.
 - **Private keys, DNS accounts and ACME account keys** are encrypted in the database with `/data/secret.key`. The API never returns them. This protects a leaked database, not a leaked `/data` volume. The certificates in use are also in the current generation, readable only by the HAProxy user, because HAProxy needs them.
-- **Forwarded headers** from clients are dropped unless the client is in the trusted proxies list.
+- **Forwarded headers** from clients are dropped, because anyone can send them.
 - **The advanced field** is limited to an allowlist of directives (decision 15). The check uses HAProxy's quoting rules, because a quoted section keyword passes a simple text filter and `haproxy -c`.
+- **Backups** hold every secret, so they are always encrypted, with a password that HAPM does not keep (decision 17). A download needs the user's own password again.
+- **Failed logins** are recorded with the address but without the name, because people type passwords into the wrong field.
 - **Port 81** should not be exposed to the internet. The example compose file binds it to `127.0.0.1`.

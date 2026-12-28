@@ -103,6 +103,10 @@ th:first-child { padding-inline-start: 0; text-align: start; white-space: normal
 .history li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 .history li > div { display: grid; gap: 2px; overflow-wrap: anywhere; }
 .history button { flex: none; }
+main > section + *, main > form + * { margin-top: 48px; }
+section > p { margin-block: 6px 14px; }
+section > .title { margin-bottom: 4px; }
+section > form { margin-top: 16px; }
 .live { color: var(--up); font-weight: 600; flex: none; }
 summary { cursor: pointer; }
 

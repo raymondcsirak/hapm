@@ -102,12 +102,94 @@ func (s *Store) ChangePassword(ctx context.Context, username, current, next, tok
 	return s.setPassword(ctx, id, hash, next, hashToken(token))
 }
 
-// ResetPassword gives the user a random password and ends all sessions. It is
-// for people who can run commands in the container.
-func (s *Store) ResetPassword(ctx context.Context) (username, password string, err error) {
+// CheckPassword returns ErrBadLogin if it is not the user's password.
+func (s *Store) CheckPassword(ctx context.Context, username, password string) error {
+	var hash string
+	if err := s.db.QueryRowContext(ctx, "SELECT password_hash FROM users WHERE username = ?", username).Scan(&hash); err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+		return ErrBadLogin
+	}
+	return nil
+}
+
+// User is someone who can log in. All users can do everything.
+type User struct {
+	ID       int    `json:"id"`
+	Username string `json:"username"`
+}
+
+// Users returns all of them, by ID.
+func (s *Store) Users(ctx context.Context) ([]User, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id, username FROM users ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []User{}
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.ID, &u.Username); err != nil {
+			return nil, err
+		}
+		list = append(list, u)
+	}
+	return list, rows.Err()
+}
+
+// AddUser returns the ID of the new user.
+func (s *Store) AddUser(ctx context.Context, username, password string) (int, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	err = s.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec("INSERT INTO users (username, password_hash) VALUES (?, ?)", username, string(hash))
+		if err != nil {
+			return err
+		}
+		id, err = res.LastInsertId()
+		return err
+	})
+	return int(id), invalidIf(err, "UNIQUE constraint", "this user name is taken")
+}
+
+// DeleteUser also ends the sessions of the user. Nobody can delete themselves,
+// so one user always remains. It returns the name of the deleted user.
+func (s *Store) DeleteUser(ctx context.Context, id int, by string) (username string, err error) {
+	err = s.write(ctx, func(tx *sql.Tx) error {
+		// Two users could delete each other at the same time.
+		var exists bool
+		if err := tx.QueryRow("SELECT EXISTS (SELECT 1 FROM users WHERE username = ?)", by).Scan(&exists); err != nil {
+			return err
+		} else if !exists {
+			return ErrNotFound
+		}
+		err := tx.QueryRow("SELECT username FROM users WHERE id = ?", id).Scan(&username)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		if username == by {
+			return &InvalidError{errors.New("you cannot delete yourself")}
+		}
+		_, err = tx.Exec("DELETE FROM users WHERE id = ?", id)
+		return err
+	})
+	return username, err
+}
+
+// ResetPassword gives a user a random password and ends all their sessions. It
+// is for people who can run commands in the container. Without a name, it takes
+// the first user.
+func (s *Store) ResetPassword(ctx context.Context, name string) (username, password string, err error) {
 	var id int
 	var hash string
-	err = s.db.QueryRowContext(ctx, "SELECT id, username, password_hash FROM users ORDER BY id LIMIT 1").Scan(&id, &username, &hash)
+	err = s.db.QueryRowContext(ctx, "SELECT id, username, password_hash FROM users WHERE ? IN ('', username) ORDER BY id LIMIT 1", name).
+		Scan(&id, &username, &hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", ErrNotFound
 	} else if err != nil {

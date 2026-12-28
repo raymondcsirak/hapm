@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { Access } from "./Access";
-import { Account } from "./Account";
 import { ApiError, type AccessList, api, type Backend, type BackendStatus, type Certificate, type DNSAccount, type Host, type Service } from "./api";
 import { Login, Setup } from "./Auth";
 import { Backends } from "./Backends";
@@ -8,17 +7,18 @@ import { Certificates } from "./Certificates";
 import { History } from "./History";
 import { Hosts } from "./Hosts";
 import { Services } from "./Services";
+import { Settings } from "./Settings";
 import { Traffic } from "./Traffic";
 import { ErrorText, Logo, message } from "./ui";
 
-type Session = { state: "loading" | "setup" | "login"; error?: string } | { state: "in"; username: string };
+type Session = { state: "loading" | "setup" | "login"; error?: string } | { state: "in"; username: string; version: string };
 
 export function App() {
   const [session, setSession] = useState<Session>({ state: "loading" });
   const check = useCallback(async () => {
     try {
       if (await api.setupNeeded()) return setSession({ state: "setup" });
-      setSession({ state: "in", username: (await api.me()).username });
+      setSession({ state: "in", ...(await api.me()) });
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setSession({ state: "login" });
       else setSession({ state: "loading", error: message(e) });
@@ -39,7 +39,7 @@ export function App() {
     case "login":
       return <Login onDone={check} />;
     case "in":
-      return <Main username={session.username} onSessionLost={() => setSession({ state: "login" })} />;
+      return <Main username={session.username} version={session.version} onSessionLost={() => setSession({ state: "login" })} />;
   }
 }
 
@@ -57,7 +57,7 @@ export type Data = {
   reload: () => Promise<void>;
 };
 
-const pages = { hosts: "Hosts", services: "TCP services", backends: "Backends", access: "Access", certificates: "Certificates", traffic: "Traffic", history: "History", account: "Account" };
+const pages = { hosts: "Hosts", services: "TCP services", backends: "Backends", access: "Access", certificates: "Certificates", traffic: "Traffic", history: "History", settings: "Settings" };
 type Page = keyof typeof pages;
 
 const currentPage = (): Page => {
@@ -65,7 +65,7 @@ const currentPage = (): Page => {
   return Object.hasOwn(pages, name) ? (name as Page) : "hosts";
 };
 
-function Main({ username, onSessionLost }: { username: string; onSessionLost: () => void }) {
+function Main({ username, version, onSessionLost }: { username: string; version: string; onSessionLost: () => void }) {
   const [page, setPage] = useState(currentPage);
   const [saved, setSaved] = useState<Saved>();
   const [certificates, setCertificates] = useState<Certificate[]>([]);
@@ -135,7 +135,7 @@ function Main({ username, onSessionLost }: { username: string; onSessionLost: ()
         {data && page === "services" && <Services {...data} />}
         {data && page === "traffic" && <Traffic {...data} />}
         {data && page === "history" && <History {...data} />}
-        {page === "account" && <Account username={username} onLogout={onSessionLost} />}
+        {page === "settings" && <Settings username={username} version={version} onLogout={onSessionLost} />}
       </main>
     </>
   );

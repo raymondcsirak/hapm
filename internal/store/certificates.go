@@ -155,12 +155,16 @@ func (s *Store) SaveDNSCredential(ctx context.Context, c DNSCredential) (int, er
 	return c.ID, invalidIf(err, "UNIQUE constraint", "another DNS account has this name")
 }
 
-// DeleteDNSCredential fails if a certificate still needs it.
-func (s *Store) DeleteDNSCredential(ctx context.Context, id int) error {
-	err := s.write(ctx, func(tx *sql.Tx) error {
-		return found(tx.Exec("DELETE FROM dns_credentials WHERE id = ?", id))
+// DeleteDNSCredential fails if a certificate still needs it. It returns the name.
+func (s *Store) DeleteDNSCredential(ctx context.Context, id int) (name string, err error) {
+	err = s.write(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRow("DELETE FROM dns_credentials WHERE id = ? RETURNING name", id).Scan(&name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
 	})
-	return invalidIf(err, "FOREIGN KEY constraint", "a certificate still uses this DNS account")
+	return name, invalidIf(err, "FOREIGN KEY constraint", "a certificate still uses this DNS account")
 }
 
 // found returns ErrNotFound if the statement changed nothing.

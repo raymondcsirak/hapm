@@ -1,8 +1,9 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { api } from "./api";
+import { Restore } from "./Settings";
 import { ErrorText, Field, Logo, useAction } from "./ui";
 
-function Gate({ title, children, onSubmit }: { title: string; children: ReactNode; onSubmit: (e: FormEvent) => void }) {
+function Gate({ title, children, after, onSubmit }: { title: string; children: ReactNode; after?: ReactNode; onSubmit: (e: FormEvent) => void }) {
   return (
     <main className="gate">
       <form onSubmit={onSubmit}>
@@ -10,6 +11,7 @@ function Gate({ title, children, onSubmit }: { title: string; children: ReactNod
         <h1>{title}</h1>
         {children}
       </form>
+      {after}
     </main>
   );
 }
@@ -22,6 +24,13 @@ export function Setup({ onDone }: { onDone: () => void }) {
   return (
     <Gate
       title="Set up HAPM"
+      after={
+        <details>
+          <summary>Restore a backup instead</summary>
+          <p>Enter the setup token above, and choose the file.</p>
+          <Restore token={token} />
+        </details>
+      }
       onSubmit={(e) => {
         e.preventDefault();
         void run(async () => {

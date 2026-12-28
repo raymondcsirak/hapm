@@ -3,20 +3,24 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: false
       - name: Format and vet
         run: |
           test -z "$(gofmt -l .)"
@@ -32,8 +36,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: UI tests in Chrome
+      - name: UI tests in a browser
         run: |
           npm ci --prefix web
           npm run check --prefix web
+          # The ARM machines have no Chrome.
+          if ! command -v google-chrome; then
+            (cd web && npx playwright install --with-deps chromium)
+            export HAPM_BROWSER=chromium
+          fi
           test/ui.sh hapm:ci
