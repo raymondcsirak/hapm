@@ -16,6 +16,7 @@ var source string
 var tmpl = template.Must(template.New("haproxy.cfg").Funcs(template.FuncMap{
 	"address": address, "backend": BackendName, "service": ServiceName, "server": ServerName,
 	"options": serverOptions, "tls": serverTLS, "cookie": serverCookie,
+	"access": AccessName, "advanced": advancedLines,
 }).Parse(source))
 
 // BackendName is what HAProxy calls a backend. It appears in logs and statistics.
@@ -43,11 +44,12 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 	}
 	files := Files{}
 	add := func(file, format string, args ...any) { files[file] += fmt.Sprintf(format+"\n", args...) }
-	for _, name := range []string{"domains", "wildcards", "backends", "https", "force-https", "hsts", "acme", "passthrough", "passthrough-wildcards"} {
+	for _, name := range []string{"domains", "wildcards", "backends", "https", "force-https", "hsts", "access", "acme", "passthrough", "passthrough-wildcards"} {
 		files["maps/"+name+".map"] = ""
 	}
 	issued := s.issued()
 	used := map[int]bool{}
+	var redirects []redirect
 	for _, h := range s.Hosts {
 		if !h.Enabled {
 			continue
@@ -60,7 +62,14 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 				add("maps/domains.map", "%s %s", d, key)
 			}
 		}
-		add("maps/backends.map", "%s %s", key, BackendName(h.BackendID))
+		if h.Redirect != nil {
+			redirects = append(redirects, redirect{key, h.Redirect.rule(), issued[h.CertificateID]})
+		} else {
+			add("maps/backends.map", "%s %s", key, BackendName(h.BackendID))
+		}
+		if h.AccessListID != 0 {
+			add("maps/access.map", "%s %s", key, AccessName(h.AccessListID))
+		}
 		if !issued[h.CertificateID] {
 			continue
 		}
@@ -108,10 +117,26 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 		State
 		TLSHosts    bool
 		Passthrough bool
+		Redirects   []redirect
 		Unresolved  map[string]bool
-	}{s, len(used) > 0, passthrough, unresolved})
+	}{s, len(used) > 0, passthrough, redirects, unresolved})
 	files["haproxy.cfg"] = cfg.String()
 	return files, err
+}
+
+type redirect struct {
+	Host, Rule string
+	HTTPS      bool
+}
+
+// AccessList returns the list with this ID, or nil.
+func (s State) AccessList(id int) *AccessList {
+	for i := range s.AccessLists {
+		if s.AccessLists[i].ID == id {
+			return &s.AccessLists[i]
+		}
+	}
+	return nil
 }
 
 // issued returns the certificates that can be used now.

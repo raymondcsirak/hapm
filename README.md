@@ -2,7 +2,7 @@
 
 A self-hosted web UI for HAProxy, in one container. Point a domain at a service, get a certificate, and never open `haproxy.cfg`.
 
-> **Status: early development.** Hosts, TCP services, backends, certificates and traffic work. Access lists and redirects do not exist yet.
+> **Status: early development.** Everything on the [roadmap](docs/roadmap.md) up to user management works, but there is no release yet.
 
 ## Try it
 

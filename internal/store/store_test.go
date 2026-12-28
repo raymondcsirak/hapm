@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -60,7 +61,7 @@ func TestStateSurvivesReopen(t *testing.T) {
 	s.Close()
 
 	s = open(t, path)
-	want := config.State{HTTPPort: 80, HTTPSPort: 443, NextBackendID: 2, NextHostID: 2, NextServiceID: 1, NextCertificateID: 1, Certificates: []config.Certificate{},
+	want := config.State{HTTPPort: 80, HTTPSPort: 443, NextBackendID: 2, NextHostID: 2, NextServiceID: 1, NextAccessListID: 1, AccessLists: []config.AccessList{}, NextCertificateID: 1, Certificates: []config.Certificate{},
 		Backends: []config.Backend{{ID: 1, Name: "one", Balance: "roundrobin", Servers: []config.Server{{Address: "app", Port: 80, Weight: 1, State: "active"}, {Address: "10.0.0.1", Port: 81, Weight: 9, State: "active"}}}},
 		Hosts:    []config.ProxyHost{{ID: 1, Enabled: true, Domains: []string{"one.test", "a.one.test"}, BackendID: 1}}, Services: []config.Service{}}
 	if got := state(t, s); !reflect.DeepEqual(got, want) {
@@ -242,5 +243,44 @@ func TestLoginDuringReset(t *testing.T) {
 	s.mu.Unlock()
 	if err := <-result; !errors.Is(err, ErrBadLogin) {
 		t.Errorf("got %v, want %v", err, ErrBadLogin)
+	}
+}
+
+// Opens a database as the first version left it.
+func TestUpgrade(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hapm.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{schema, "PRAGMA user_version = 1", `
+		INSERT INTO backends (id, name, balance) VALUES (3, 'App', 'roundrobin');
+		INSERT INTO servers VALUES (3, 0, 'app', 80, 1);
+		INSERT INTO proxy_hosts (id, enabled, backend_id) VALUES (4, 1, 3), (9, 1, 3);
+		INSERT INTO domains VALUES ('a.test', 4, 0), ('b.test', 4, 1);
+		DELETE FROM proxy_hosts WHERE id = 9;`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	s := open(t, path)
+	got := state(t, s)
+	if len(got.Hosts) != 1 || strings.Join(got.Hosts[0].Domains, " ") != "a.test b.test" || got.Hosts[0].BackendID != 3 || got.NextHostID != 10 {
+		t.Errorf("got %+v", got)
+	}
+	if err := got.Validate(); err != nil {
+		t.Error(err)
+	}
+	err = s.Change(t.Context(), "me", func(st *config.State) (string, error) {
+		st.AddHost(config.ProxyHost{Domains: []string{"c.test"}, Redirect: &config.Redirect{URL: "https://a.test"}})
+		return "x", nil
+	}, func(_ context.Context, _ config.State, commit func() error) error { return commit() })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := state(t, s).Hosts; len(h) != 2 || h[1].ID != 10 || h[1].Redirect.URL != "https://a.test" {
+		t.Errorf("got %+v", h)
 	}
 }

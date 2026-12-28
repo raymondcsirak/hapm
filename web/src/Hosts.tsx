@@ -1,12 +1,13 @@
 import { useState } from "react";
+import { AccessField } from "./Access";
 import type { Data } from "./App";
-import { api, type Host } from "./api";
+import { api, type Host, type Redirect } from "./api";
 import { BackendChoice, backendInput, balances, emptyDraft, Servers } from "./Backends";
 import { CertificateState, CheckField, checkInput, covers, expiresSoon, splitDomains } from "./Certificates";
 import { Check, Dialog, Field, Toggle } from "./ui";
 
 export function Hosts(data: Data) {
-  const { hosts, backends, certificates, status, reload } = data;
+  const { hosts, backends, certificates, accessLists, status, reload } = data;
   const [editing, setEditing] = useState<Host | "new">();
   const [deleting, setDeleting] = useState<Host>();
   return (
@@ -24,6 +25,7 @@ export function Hosts(data: Data) {
         {hosts.map((host) => {
           const backend = backends.find((b) => b.id === host.backend_id);
           const certificate = certificates.find((c) => c.id === host.certificate_id);
+          const access = accessLists.find((l) => l.id === host.access_list_id);
           const secure = certificate?.status === "active";
           return (
             <li key={host.id} className={host.enabled ? undefined : "off"}>
@@ -42,6 +44,7 @@ export function Hosts(data: Data) {
                 ) : (
                   <span className={secure ? "state good" : "quiet"}>{secure ? "HTTPS" : "Plain HTTP"}</span>
                 )}
+                {access && <span className="quiet">Limited by {access.name}</span>}
                 {backend && (
                   <span className="quiet">
                     {backend.name}
@@ -50,6 +53,11 @@ export function Hosts(data: Data) {
                 )}
               </div>
               {backend && <Servers backend={backend} status={status} />}
+              {host.redirect && (
+                <div className="redirect">
+                  Redirects to <span className="address">{host.redirect.url}</span>
+                </div>
+              )}
               <div className="row-actions">
                 <Toggle
                   label={`${host.domains[0]} is on`}
@@ -94,9 +102,11 @@ export function Hosts(data: Data) {
 /** The certificate of a host: none, a new automatic one, or the ID of an existing one. */
 type Choice = "none" | "new" | number;
 
-function HostDialog({ host, backends, certificates, dnsAccounts, onClose, reload }: Data & { host?: Host; onClose: () => void }) {
+function HostDialog({ host, backends, certificates, dnsAccounts, accessLists, onClose, reload }: Data & { host?: Host; onClose: () => void }) {
   const [domains, setDomains] = useState(host?.domains.join("\n") ?? "");
   const [backendId, setBackendId] = useState(host?.backend_id ?? 0);
+  const [redirect, setRedirect] = useState<Redirect | undefined>(host?.redirect ?? undefined);
+  const [accessList, setAccessList] = useState(host?.access_list_id ?? 0);
   const [draft, setDraft] = useState(emptyDraft);
   const [choice, setChoice] = useState<Choice>(host?.certificate_id || "none");
   const [check, setCheck] = useState(0);
@@ -118,7 +128,8 @@ function HostDialog({ host, backends, certificates, dnsAccounts, onClose, reload
           force_https: secure && forceHTTPS,
           hsts: secure && forceHTTPS && hsts,
         };
-        await api.saveHost({ domains: names, enabled: host?.enabled ?? true, ...backendInput(backendId, draft, names[0] ?? ""), ...https }, host?.id);
+        const target = redirect ? { redirect } : backendInput(backendId, draft, names[0] ?? "");
+        await api.saveHost({ domains: names, enabled: host?.enabled ?? true, ...target, access_list_id: accessList, ...https }, host?.id);
         await reload();
       }}
     >
@@ -137,14 +148,31 @@ function HostDialog({ host, backends, certificates, dnsAccounts, onClose, reload
           />
         )}
       </Field>
-      <BackendChoice
-        backends={backends}
-        value={backendId}
-        onChange={setBackendId}
-        draft={draft}
-        onDraft={setDraft}
-        namePlaceholder={names[0] ?? "Same as the domain"}
-      />
+      <Field label="Visitors get">
+        {(p) => (
+          <select
+            {...p}
+            value={redirect ? "redirect" : "backend"}
+            onChange={(e) => setRedirect(e.target.value === "redirect" ? { url: "", code: 302, keep_path: false } : undefined)}
+          >
+            <option value="backend">The answer of your servers</option>
+            <option value="redirect">A redirect to another address</option>
+          </select>
+        )}
+      </Field>
+      {redirect ? (
+        <RedirectFields value={redirect} onChange={setRedirect} />
+      ) : (
+        <BackendChoice
+          backends={backends}
+          value={backendId}
+          onChange={setBackendId}
+          draft={draft}
+          onDraft={setDraft}
+          namePlaceholder={names[0] ?? "Same as the domain"}
+        />
+      )}
+      <AccessField lists={accessLists} value={accessList} onChange={setAccessList} />
       <Field
         label="HTTPS"
         hint={
@@ -195,5 +223,41 @@ function HostDialog({ host, backends, certificates, dnsAccounts, onClose, reload
         </div>
       )}
     </Dialog>
+  );
+}
+
+function RedirectFields({ value, onChange }: { value: Redirect; onChange: (r: Redirect) => void }) {
+  return (
+    <>
+      <Field label="Address">
+        {(p) => (
+          <input
+            {...p}
+            type="url"
+            value={value.url}
+            onChange={(e) => onChange({ ...value, url: e.target.value })}
+            required
+            placeholder="https://www.example.com"
+            autoComplete="off"
+          />
+        )}
+      </Field>
+      <Check
+        label="Keep the path"
+        hint="A visitor of /photos?page=2 then lands on /photos?page=2 there."
+        checked={value.keep_path}
+        onChange={(keep_path) => onChange({ ...value, keep_path })}
+      />
+      <Field label="Kind" hint={value.code === 301 || value.code === 308 ? "Browsers remember this, even after you change it here." : false}>
+        {(p) => (
+          <select {...p} value={value.code} onChange={(e) => onChange({ ...value, code: Number(e.target.value) as Redirect["code"] })}>
+            <option value={302}>Temporary (302)</option>
+            <option value={301}>Permanent (301)</option>
+            <option value={307}>Temporary, also for forms and APIs (307)</option>
+            <option value={308}>Permanent, also for forms and APIs (308)</option>
+          </select>
+        )}
+      </Field>
+    </>
   );
 }
