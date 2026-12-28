@@ -18,6 +18,8 @@
 | 12 | Certificates are installed with a reload | Proposed |
 | 13 | IPv6 when the machine has it | Proposed |
 | 14 | Traffic history stays in memory | Proposed |
+| 15 | The advanced field is an allowlist, per backend | Proposed |
+| 16 | Cheap hashes for access list passwords | Proposed |
 
 ### 2. The database owns the config
 
@@ -70,6 +72,14 @@ HAProxy listens on IPv4 and IPv6 with separate sockets. It fails to start if IPv
 ### 14. Traffic history stays in memory
 
 The UI shows the last hour, enough to see what happens now. A longer history is a job for Prometheus, which HAPM feeds.
+
+### 15. The advanced field is an allowlist, per backend
+
+HAPM splits each line into words by HAProxy's own quoting rules, checks them, and writes them back with its own quotes, so both programs read the same words. Only directives that cannot open a port, read a file, run code or start a section are allowed. The lines belong to a backend, not to a host, because all hosts share HAProxy's frontends.
+
+### 16. Cheap hashes for access list passwords
+
+HAProxy hashes the password again for every request, and a page can need a hundred. A bcrypt cost of 5 takes about 2 ms, where the usual 10 or more would block a small machine. The price is that a stolen database is easier to attack, so these should not be passwords that are used elsewhere. The passwords of HAPM's own users are not affected.
 
 ## Open questions
 

@@ -59,6 +59,8 @@ main { padding: 32px max(16px, calc(50vw - 520px)) 64px; }
 .servers .up::after { background: var(--up); border-color: var(--up); }
 .servers .down::after { border-color: var(--down); }
 .servers .unresolved::after, .servers .maintenance::after, .servers .drain::after { border-color: var(--warn); }
+.redirect { color: var(--quiet); overflow-wrap: anywhere; }
+.redirect .address { color: var(--ink); }
 .state { font-size: 0.9rem; color: var(--quiet); }
 .up .state { color: var(--up); }
 .down .state { color: var(--down); font-weight: 600; }
@@ -111,6 +113,8 @@ fieldset { border: 0; margin: 0; padding: 0; gap: 10px; justify-items: start; }
 .server { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 10px; align-items: end; width: 100%; }
 .server.several { grid-template-columns: minmax(0, 1fr) 90px 76px auto; }
 .server span { font-weight: 400; font-size: 0.9rem; }
+.pair { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 10px; width: 100%; }
+.pair.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
 .checks { display: grid; gap: 4px; grid-column: 1 / -1; }
 .check label { display: flex; align-items: center; gap: 10px; min-height: 32px; font-weight: 400; cursor: pointer; justify-self: start; }
 .check input { width: 18px; height: 18px; min-height: 0; margin: 0; flex: none; accent-color: var(--brand); }

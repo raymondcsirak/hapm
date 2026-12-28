@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AccessField } from "./Access";
 import type { Data } from "./App";
 import { api, type Service } from "./api";
 import { BackendChoice, backendInput, emptyDraft, Servers } from "./Backends";
@@ -6,7 +7,7 @@ import { splitDomains } from "./Certificates";
 import { Check, Dialog, Field, Toggle } from "./ui";
 
 export function Services(data: Data) {
-  const { services, backends, status, reload } = data;
+  const { services, backends, accessLists, status, reload } = data;
   const [editing, setEditing] = useState<Service | "new">();
   const [deleting, setDeleting] = useState<Service>();
   return (
@@ -26,11 +27,13 @@ export function Services(data: Data) {
       <ul className="routes">
         {services.map((service) => {
           const backend = backends.find((b) => b.id === service.backend_id);
+          const access = accessLists.find((l) => l.id === service.access_list_id);
           return (
             <li key={service.id} className={service.enabled ? undefined : "off"}>
               <div className="from">
                 <strong>{service.name}</strong>
                 <span className="quiet">{service.port ? `Port ${service.port}` : `HTTPS for ${service.domains.join(", ")}, not decrypted`}</span>
+                {access && <span className="quiet">Limited by {access.name}</span>}
                 {backend && backend.name !== service.name && <span className="quiet">{backend.name}</span>}
               </div>
               {backend && <Servers backend={backend} status={status} />}
@@ -75,13 +78,14 @@ export function Services(data: Data) {
 
 const input = ({ id: _, port, ...rest }: Service) => (port ? { ...rest, port } : rest);
 
-function ServiceDialog({ service, backends, onClose, reload }: Data & { service?: Service; onClose: () => void }) {
+function ServiceDialog({ service, backends, accessLists, onClose, reload }: Data & { service?: Service; onClose: () => void }) {
   const [name, setName] = useState(service?.name ?? "");
   const [byDomain, setByDomain] = useState(!!service?.domains.length);
   const [port, setPort] = useState(service?.port ? String(service.port) : "");
   const [domains, setDomains] = useState(service?.domains.join("\n") ?? "");
   const [proxyProtocol, setProxyProtocol] = useState(service?.proxy_protocol ?? false);
   const [backendId, setBackendId] = useState(service?.backend_id ?? 0);
+  const [accessList, setAccessList] = useState(service?.access_list_id ?? 0);
   const [draft, setDraft] = useState(emptyDraft);
   return (
     <Dialog
@@ -94,6 +98,7 @@ function ServiceDialog({ service, backends, onClose, reload }: Data & { service?
             name,
             enabled: service?.enabled ?? true,
             proxy_protocol: proxyProtocol,
+            access_list_id: accessList,
             ...(byDomain ? { domains: splitDomains(domains) } : { port: Number(port) }),
             ...backendInput(backendId, draft, name),
           },
@@ -141,6 +146,7 @@ function ServiceDialog({ service, backends, onClose, reload }: Data & { service?
         namePlaceholder={name || "Same as the service"}
         tcp
       />
+      <AccessField lists={accessLists} value={accessList} onChange={setAccessList} tcp />
       <div className="checks">
         <Check
           label="Send the visitor's address with PROXY protocol"

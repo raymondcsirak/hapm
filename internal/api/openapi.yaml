@@ -188,6 +188,39 @@ paths:
         "204": { description: Deleted }
         default: { $ref: "#/components/responses/Error" }
 
+  /access-lists:
+    get:
+      summary: List access lists, without passwords
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AccessList" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create an access list
+      requestBody: { $ref: "#/components/requestBodies/AccessList" }
+      responses:
+        "200": { $ref: "#/components/responses/AccessList" }
+        default: { $ref: "#/components/responses/Error" }
+  /access-lists/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      summary: Replace an access list. Users without a password keep theirs
+      requestBody: { $ref: "#/components/requestBodies/AccessList" }
+      responses:
+        "200": { $ref: "#/components/responses/AccessList" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete an access list that nothing uses
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Error" }
+
   /certificates:
     get:
       summary: List certificates, without their private keys
@@ -375,6 +408,25 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ServiceInput" }
+    AccessList:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name, rules, users]
+            properties:
+              name: { type: string, maxLength: 100 }
+              rules: { type: array, items: { $ref: "#/components/schemas/AccessRule" } }
+              skip_password: { type: boolean, default: false }
+              users:
+                type: array
+                items:
+                  type: object
+                  required: [name]
+                  properties:
+                    name: { type: string }
+                    password: { type: string, minLength: 8, maxLength: 72, description: Needed for a new user }
     PEM:
       required: true
       content:
@@ -430,6 +482,11 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Service" }
+    AccessList:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AccessList" }
     Certificate:
       description: OK
       content:
@@ -463,6 +520,13 @@ components:
             Ask for this path to check health, and expect a status from 200 to
             399. If empty, a server is healthy when it accepts connections. TCP
             services always use the latter.
+        advanced:
+          type: string
+          default: ""
+          description: >
+            More HAProxy lines for this backend. Only directives that cannot
+            open ports, read files or run code are allowed. TCP services ignore
+            them.
     Server:
       type: object
       required: [address, port]
@@ -481,20 +545,25 @@ components:
         tls_skip_verify: { type: boolean, default: false, description: Accept any certificate from it }
     Host:
       type: object
-      required: [id, enabled, domains, backend_id, certificate_id, force_https, hsts]
+      required: [id, enabled, domains, backend_id, redirect, access_list_id, certificate_id, force_https, hsts]
       properties:
         id: { type: integer }
         enabled: { type: boolean }
         domains:
           type: array
           items: { type: string }
-        backend_id: { type: integer }
+        backend_id: { type: integer, description: 0 with a redirect }
+        redirect:
+          oneOf:
+            - $ref: "#/components/schemas/Redirect"
+            - type: "null"
+        access_list_id: { type: integer, description: 0 for everyone }
         certificate_id: { type: integer, description: 0 for plain HTTP }
         force_https: { type: boolean }
         hsts: { type: boolean }
     HostInput:
       type: object
-      description: Needs either `backend_id` or `backend`
+      description: Needs one of `backend_id`, `backend` and `redirect`
       required: [domains]
       properties:
         enabled: { type: boolean, default: true }
@@ -506,6 +575,12 @@ components:
         backend:
           description: Creates this backend and links to it, in one change
           $ref: "#/components/schemas/Backend"
+        redirect:
+          description: Sends visitors to another address instead
+          oneOf:
+            - $ref: "#/components/schemas/Redirect"
+            - type: "null"
+        access_list_id: { type: integer, default: 0, description: 0 for everyone }
         certificate_id: { type: integer, default: 0, description: 0 for plain HTTP }
         certificate:
           description: >
@@ -518,9 +593,41 @@ components:
             dns_credential_id: { type: integer }
         force_https: { type: boolean, default: false, description: Redirect HTTP to HTTPS }
         hsts: { type: boolean, default: false, description: "Tell browsers to use only HTTPS for a year. Needs force_https" }
+    Redirect:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, description: "Full URL, such as https://example.com/page" }
+        code: { type: integer, enum: [302, 301, 307, 308], default: 302 }
+        keep_path: { type: boolean, default: false, description: Add the path and query of the request }
+    AccessRule:
+      type: object
+      required: [action, source]
+      properties:
+        action: { type: string, enum: [allow, deny] }
+        source: { type: string, description: An IP address or a network such as 192.168.0.0/16 }
+    AccessList:
+      type: object
+      description: >
+        The first rule that has the visitor's address decides. If none has it,
+        the visitor is refused if there is an allow rule. Whoever gets past the
+        rules then needs a password, if there are users. With `skip_password`,
+        allowed addresses need no password, and all others get in with one.
+      required: [id, name, rules, users, skip_password]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        rules: { type: array, items: { $ref: "#/components/schemas/AccessRule" } }
+        users:
+          type: array
+          items:
+            type: object
+            required: [name]
+            properties: { name: { type: string } }
+        skip_password: { type: boolean }
     Service:
       type: object
-      required: [id, enabled, name, port, domains, backend_id, proxy_protocol]
+      required: [id, enabled, name, port, domains, backend_id, proxy_protocol, access_list_id]
       properties:
         id: { type: integer }
         enabled: { type: boolean }
@@ -529,6 +636,7 @@ components:
         domains: { type: array, items: { type: string } }
         backend_id: { type: integer }
         proxy_protocol: { type: boolean }
+        access_list_id: { type: integer }
     ServiceInput:
       description: >
         Needs either `port` or `domains`, and either `backend_id` or `backend`.
@@ -545,6 +653,7 @@ components:
         backend:
           description: Creates this backend and links to it, in one change
           $ref: "#/components/schemas/Backend"
+        access_list_id: { type: integer, default: 0, description: "0 for everyone. The list cannot have users" }
         proxy_protocol: { type: boolean, default: false, description: "Send the client's address first, as PROXY protocol v2" }
     Series:
       type: object

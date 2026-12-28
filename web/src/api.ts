@@ -13,6 +13,8 @@ export type Certificate = Schemas["Certificate"];
 export type DNSAccount = Schemas["DNSCredential"];
 export type DNSProvider = Schemas["DNSProvider"];
 type Body<P extends keyof paths> = paths[P] extends { post: { requestBody: { content: { "application/json": infer B } } } } ? B : never;
+export type AccessList = Schemas["AccessList"];
+export type Redirect = Required<Schemas["Redirect"]>;
 export type Service = Schemas["Service"];
 export type Series = Schemas["Series"];
 export type TrafficData = Awaited<ReturnType<typeof api.traffic>>;
@@ -74,6 +76,13 @@ export const api = {
       ? unwrap(client.PUT("/services/{id}", { ...id(serviceId), body }))
       : unwrap(client.POST("/services", { body })),
   deleteService: (serviceId: number) => unwrap(client.DELETE("/services/{id}", id(serviceId))),
+
+  accessLists: () => unwrap(client.GET("/access-lists")),
+  saveAccessList: (body: Body<"/access-lists">, listId?: number) =>
+    listId
+      ? unwrap(client.PUT("/access-lists/{id}", { ...id(listId), body }))
+      : unwrap(client.POST("/access-lists", { body })),
+  deleteAccessList: (listId: number) => unwrap(client.DELETE("/access-lists/{id}", id(listId))),
 
   certificates: () => unwrap(client.GET("/certificates")),
   requestCertificate: (body: Body<"/certificates">) => unwrap(client.POST("/certificates", { body })),

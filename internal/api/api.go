@@ -88,6 +88,10 @@ func (s *Server) routes() []route {
 		{"POST /services", s.createService, false},
 		{"PUT /services/{id}", s.updateService, false},
 		{"DELETE /services/{id}", s.deleteService, false},
+		{"GET /access-lists", s.listAccessLists, false},
+		{"POST /access-lists", s.createAccessList, false},
+		{"PUT /access-lists/{id}", s.updateAccessList, false},
+		{"DELETE /access-lists/{id}", s.deleteAccessList, false},
 		{"GET /certificates", s.listCertificates, false},
 		{"POST /certificates", s.createCertificate, false},
 		{"POST /certificates/upload", s.uploadCertificate, false},
@@ -452,8 +456,8 @@ func (s *Server) listHosts(_ http.ResponseWriter, r *http.Request) (any, error) 
 	return state.Hosts, err
 }
 
-// hostRequest is a host with either the ID of its backend or a new backend. The
-// second form saves both in one change, or neither. A new automatic certificate
+// hostRequest is a host that can bring a new backend instead of the ID of one.
+// That form saves both in one change, or neither. A new automatic certificate
 // works the same way, and is for the domains of the host.
 type hostRequest struct {
 	config.ProxyHost
@@ -466,8 +470,14 @@ func decodeHost(r *http.Request) (hostRequest, error) {
 	if err := decode(r, &h); err != nil {
 		return h, err
 	}
-	if (h.Backend == nil) == (h.BackendID == 0) {
-		return h, fail(http.StatusUnprocessableEntity, "a host needs either backend_id or a new backend")
+	targets := 0
+	for _, set := range []bool{h.Backend != nil, h.BackendID != 0, h.Redirect != nil} {
+		if set {
+			targets++
+		}
+	}
+	if targets != 1 {
+		return h, fail(http.StatusUnprocessableEntity, "a host needs one of backend_id, a new backend or a redirect")
 	}
 	if h.Certificate != nil && h.CertificateID != 0 {
 		return h, fail(http.StatusUnprocessableEntity, "a host cannot have both certificate_id and a new certificate")

@@ -30,7 +30,7 @@ func sample() State {
 			{ID: 2, Name: "IPv6", Balance: "leastconn", Sticky: true, CheckPath: "/health?full=1", Servers: []Server{
 				{Address: "2001:db8::1", Port: 80, Weight: 1}, {Address: "10.0.0.2", Port: 80, Weight: 2, State: Drain}, {Address: "10.0.0.3", Port: 80, Weight: 2, State: Maintenance}}},
 			{ID: 5, Name: "Sticky by address", Balance: "source", Servers: []Server{{Address: "10.0.0.6", Port: 80, Weight: 1}}},
-			{ID: 6, Name: "Cache", Balance: "uri", Servers: []Server{{Address: "10.0.0.7", Port: 80, Weight: 1}}},
+			{ID: 6, Name: "Cache", Balance: "uri", Advanced: "# a comment\nhttp-request set-header X-Name \"it's me\"\n  timeout server 5m # long", Servers: []Server{{Address: "10.0.0.7", Port: 80, Weight: 1}}},
 			{ID: 8, Name: "HTTPS", Balance: "roundrobin", Servers: []Server{
 				{Address: "app.internal", Port: 443, Weight: 1, TLS: true}, {Address: "10.0.0.9", Port: 443, Weight: 1, TLS: true, TLSSkipVerify: true}}},
 			{ID: 7, Name: "Unused", Balance: "random", Servers: []Server{{Address: "10.0.0.8", Port: 80, Weight: 1}, {Address: "missing", Port: 80, Weight: 1}}},
@@ -42,10 +42,17 @@ func sample() State {
 			{ID: 4, Enabled: false, Domains: []string{"off.example.com"}, BackendID: 2},
 			{ID: 5, Enabled: true, Domains: []string{"secure.example.com"}, BackendID: 8, CertificateID: 1, ForceHTTPS: true, HSTS: true},
 			{ID: 6, Enabled: true, Domains: []string{"pending.example.com"}, BackendID: 1, CertificateID: 2, ForceHTTPS: true},
-			{ID: 7, Enabled: true, Domains: []string{"both.example.com", "*.wild.example.com"}, BackendID: 1, CertificateID: 3},
+			{ID: 7, Enabled: true, Domains: []string{"both.example.com", "*.wild.example.com"}, BackendID: 1, CertificateID: 3, AccessListID: 2},
+			{ID: 8, Enabled: true, Domains: []string{"old.example.com"}, CertificateID: 3, Redirect: &Redirect{URL: "https://new.example.com/a%20b/", Code: 301, KeepPath: true}},
+			{ID: 9, Enabled: true, Domains: []string{"page.example.com"}, AccessListID: 1, Redirect: &Redirect{URL: "https://new.example.com/?a=b#c"}},
+		},
+		AccessLists: []AccessList{
+			{ID: 1, Name: "Home", Rules: []AccessRule{{Deny, "192.168.1.66"}, {Allow, "192.168.0.0/16"}, {Allow, "fd00::/8"}}},
+			{ID: 2, Name: "Home or password", SkipPassword: true, Rules: []AccessRule{{Allow, "192.168.0.0/16"}},
+				Users: []AccessUser{{"ann", "$2a$05$abcdefghijklmnopqrstuuKTVcPD8Zp3zUuhMRzMyPMnW0bzL9T8C"}}},
 		},
 		Services: []Service{
-			{ID: 1, Enabled: true, Name: "Database", Port: 5432, BackendID: 5},
+			{ID: 1, Enabled: true, Name: "Database", Port: 5432, BackendID: 5, AccessListID: 1},
 			{ID: 2, Enabled: true, Name: "Passed on", Domains: []string{"raw.example.com", "*.raw.example.com"}, BackendID: 8, ProxyProtocol: true},
 			{ID: 3, Enabled: false, Name: "Off", Port: 5433, BackendID: 5},
 		}}
@@ -85,7 +92,7 @@ func TestMapTargetsExist(t *testing.T) {
 		t.Fatal(err)
 	}
 	for line := range strings.Lines(files["maps/domains.map"] + files["maps/wildcards.map"]) {
-		if host := strings.Fields(line)[1]; !strings.Contains(files["maps/backends.map"], host+" ") {
+		if host := strings.Fields(line)[1]; !strings.Contains(files["maps/backends.map"], host+" ") && !strings.Contains(files["haproxy.cfg"], "-m str "+host+" }") {
 			t.Errorf("%s has no backend", host)
 		}
 	}
@@ -140,6 +147,21 @@ func TestValidateRejects(t *testing.T) {
 		"service without backend":           func(s *State) { s.Services[0].BackendID = 99 },
 		"service balanced by URL":           func(s *State) { s.Services[0].BackendID = 6 },
 		"passed-on domain of a secure host": func(s *State) { s.Services[1].Domains = []string{"secure.example.com"} },
+		"both backend and redirect":         func(s *State) { s.Hosts[7].BackendID = 1 },
+		"relative redirect":                 func(s *State) { s.Hosts[7].Redirect.URL = "/x" },
+		"quote in redirect":                 func(s *State) { s.Hosts[7].Redirect.URL = "https://a.com/' code 200" },
+		"space in redirect":                 func(s *State) { s.Hosts[7].Redirect.URL = "https://a.com/ x" },
+		"redirect status":                   func(s *State) { s.Hosts[7].Redirect.Code = 200 },
+		"kept path after a query":           func(s *State) { s.Hosts[7].Redirect.URL = "https://a.com/?b" },
+		"missing access list":               func(s *State) { s.Hosts[0].AccessListID = 9 },
+		"service with a password":           func(s *State) { s.Services[0].AccessListID = 2 },
+		"empty access list":                 func(s *State) { s.AccessLists[0].Rules = nil },
+		"access rule action":                func(s *State) { s.AccessLists[0].Rules[0].Action = "x) if TRUE" },
+		"access rule source":                func(s *State) { s.AccessLists[0].Rules[0].Source = "10.0.0.0/8 }" },
+		"access rule name":                  func(s *State) { s.AccessLists[0].Rules[0].Source = "example.com" },
+		"space in access user":              func(s *State) { s.AccessLists[1].Users[0].Name = "a b" },
+		"plain password":                    func(s *State) { s.AccessLists[1].Users[0].PasswordHash = "secret" },
+		"section in advanced field":         backend(func(b *Backend) { b.Advanced = "frontend evil" }),
 		"missing certificate":               func(s *State) { s.Hosts[0].CertificateID = 99 },
 		"uncovered domain":                  func(s *State) { s.Hosts[0].CertificateID = 1 },
 		"forced without HTTPS":              func(s *State) { s.Hosts[0].ForceHTTPS = true },
@@ -214,4 +236,37 @@ func selfSigned(t *testing.T, domains ...string) (chain, key string) {
 		t.Fatal(err)
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}))
+}
+
+func TestAdvancedLines(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                                  "",
+		"  # only a comment":                "",
+		"timeout  server\t30s":              "timeout server 30s",
+		`http-request set-header X "a b"`:   `http-request set-header X 'a b'`,
+		`http-request set-header X it\'s`:   `http-request set-header X 'it'\''s'`,
+		`http-request set-header X '$HOME'`: `http-request set-header X '$HOME'`,
+		`"timeout" server 1s # x`:           "timeout server 1s",
+		"http-request set-header X-IP %[src] if { path_beg /a }": "http-request set-header X-IP %[src] if { path_beg /a }",
+		"http-request set-var(txn.x) path":                       "http-request set-var(txn.x) path",
+		"acl heatmap path_beg /heatmap(1)":                       "acl heatmap path_beg /heatmap(1)",
+	} {
+		lines, err := advancedLines(in)
+		if got := strings.Join(lines, "\n"); err != nil || got != want {
+			t.Errorf("%q: got %q, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{
+		"frontend evil", `"frontend" evil`, `f\rontend evil`, `fr"onten"d evil`, "bind :99", "server x 1.2.3.4:5", "stats enable",
+		"http-request lua.x", "http-request use-service prometheus-exporter", "http-request return file /data/secret.key",
+		"http-request deny content-type a/b file /data/secret.key", `http-request deny "fi"le /x`, "http-request deny errorfile /x",
+		"acl a src -f /etc/passwd", "acl a path,map(/etc/passwd) x", "acl a path,map_reg_int(/etc/passwd) x", "acl a lua.x() 1",
+		"http-request set-header X %[env(HAPM_METRICS_TOKEN)]", `http-request set-header X "$HOME"`, `http-request set-header X "${HOME}"`,
+		`http-request set-header X "a`, `http-request set-header X a\`, `http-request set-header X a\nb`, "http-request", "timeout server 1s\x00",
+		"http-request set-var(proc.x) path", "timeout server 1s\rfrontend evil", "option httplog",
+	} {
+		if lines, err := advancedLines(in); err == nil {
+			t.Errorf("%q was accepted as %q", in, lines)
+		}
+	}
 }

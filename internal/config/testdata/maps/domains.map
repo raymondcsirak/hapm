@@ -4,3 +4,5 @@ v6.example.com host_3
 secure.example.com host_5
 pending.example.com host_6
 both.example.com host_7
+old.example.com host_8
+page.example.com host_9

@@ -19,8 +19,10 @@ type State struct {
 	HTTPSPort int  `json:"-"` // used once a host has a certificate
 	IPv6      bool `json:"-"` // whether this machine can listen on IPv6
 
-	// Not part of the history: going back must not bring back an old key.
+	// Not part of the history: going back must not bring back an old key or
+	// password.
 	Certificates []Certificate `json:"-"`
+	AccessLists  []AccessList  `json:"-"`
 
 	Backends []Backend   `json:"backends"`
 	Hosts    []ProxyHost `json:"hosts"`
@@ -32,6 +34,7 @@ type State struct {
 	NextHostID        int `json:"-"`
 	NextServiceID     int `json:"-"`
 	NextCertificateID int `json:"-"`
+	NextAccessListID  int `json:"-"`
 }
 
 // AddBackend gives the backend a new ID, which it returns.
@@ -66,6 +69,14 @@ func (s *State) AddCertificate(c Certificate) int {
 	return c.ID
 }
 
+// AddAccessList gives the list a new ID, which it returns.
+func (s *State) AddAccessList(l AccessList) int {
+	l.ID = s.NextAccessListID
+	s.NextAccessListID++
+	s.AccessLists = append(s.AccessLists, l)
+	return l.ID
+}
+
 // Backend is a named group of servers. Any number of hosts and services can link
 // to it.
 type Backend struct {
@@ -76,6 +87,8 @@ type Backend struct {
 
 	Sticky    bool   `json:"sticky"`     // a cookie keeps each visitor on one server
 	CheckPath string `json:"check_path"` // ask for this path to check health; empty to only connect
+
+	Advanced string `json:"advanced"` // more HAProxy lines, see directives
 }
 
 // Server receives a backend's traffic.
@@ -96,12 +109,16 @@ const (
 	Maintenance = "maintenance" // no traffic and no health checks
 )
 
-// ProxyHost is a frontend: it routes one or more domains to a backend.
+// ProxyHost is a frontend: it routes one or more domains to a backend, or
+// redirects them.
 type ProxyHost struct {
 	ID        int      `json:"id"`
 	Enabled   bool     `json:"enabled"`
-	Domains   []string `json:"domains"` // "app.example.com" or "*.example.com"
-	BackendID int      `json:"backend_id"`
+	Domains   []string `json:"domains"`    // "app.example.com" or "*.example.com"
+	BackendID int      `json:"backend_id"` // 0 with a redirect
+
+	Redirect     *Redirect `json:"redirect"`
+	AccessListID int       `json:"access_list_id"` // 0 for everyone
 
 	CertificateID int  `json:"certificate_id"` // 0 for plain HTTP
 	ForceHTTPS    bool `json:"force_https"`
@@ -119,6 +136,7 @@ type Service struct {
 	Domains       []string `json:"domains"` // empty if it has a port
 	BackendID     int      `json:"backend_id"`
 	ProxyProtocol bool     `json:"proxy_protocol"` // tell the server the client's address
+	AccessListID  int      `json:"access_list_id"` // 0 for everyone; cannot have users
 }
 
 // Balances lists the load balancing types. The first is the default.
@@ -148,6 +166,25 @@ func (s *State) Normalize() {
 	}
 	for i := range s.Hosts {
 		normalizeDomains(s.Hosts[i].Domains)
+		if r := s.Hosts[i].Redirect; r != nil {
+			r.URL = strings.TrimSpace(r.URL)
+			if r.Code == 0 {
+				r.Code = RedirectCodes[0]
+			}
+		}
+	}
+	for i := range s.AccessLists {
+		l := &s.AccessLists[i]
+		l.Name = strings.TrimSpace(l.Name)
+		if l.Rules == nil {
+			l.Rules = []AccessRule{}
+		}
+		if l.Users == nil {
+			l.Users = []AccessUser{}
+		}
+		for j := range l.Rules {
+			l.Rules[j].Source = strings.TrimSpace(l.Rules[j].Source)
+		}
 	}
 	for i := range s.Services {
 		t := &s.Services[i]
@@ -169,8 +206,9 @@ func normalizeDomains(domains []string) {
 }
 
 // Validate reports every problem in the state. Everything that passes is safe
-// to write into an HAProxy config or map file without quoting. Names of backends
-// and services are the exception: they are never rendered.
+// to write into an HAProxy config or map file without quoting. The
+// exceptions are names of backends, services and access lists, which are never
+// rendered, and the advanced field, for which there is advancedLines.
 func (s State) Validate() error {
 	var errs []error
 	bad := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
@@ -202,6 +240,9 @@ func (s State) Validate() error {
 		}
 		if b.CheckPath != "" && !checkPath.MatchString(b.CheckPath) {
 			bad("%q is not a path for a health check; it must start with / and have no spaces", b.CheckPath)
+		}
+		if _, err := advancedLines(b.Advanced); err != nil {
+			bad("backend %q: %w", b.Name, err)
 		}
 		for _, srv := range b.Servers {
 			if srv.State != Active && srv.State != Drain && srv.State != Maintenance {
@@ -244,14 +285,43 @@ func (s State) Validate() error {
 		}
 	}
 
+	lists, listNames := map[int]AccessList{}, map[string]bool{}
+	for _, l := range s.AccessLists {
+		if _, ok := lists[l.ID]; l.ID < 1 || ok {
+			bad("access list id %d is invalid or used twice", l.ID)
+		}
+		lists[l.ID] = l
+		if listNames[l.Name] {
+			bad("access list name %q is used twice", l.Name)
+		}
+		listNames[l.Name] = true
+		l.validate(bad)
+	}
+
 	hosts, domains := map[int]bool{}, map[string]bool{}
 	for _, h := range s.Hosts {
 		if h.ID < 1 || hosts[h.ID] {
 			bad("host id %d is invalid or used twice", h.ID)
 		}
 		hosts[h.ID] = true
-		if _, ok := backends[h.BackendID]; !ok {
+		if r := h.Redirect; r != nil {
+			if h.BackendID != 0 {
+				bad("a host has either a backend or a redirect")
+			}
+			if len(r.URL) > 2000 || !redirectURL.MatchString(r.URL) {
+				bad("%q is not a full URL such as https://example.com/page", r.URL)
+			}
+			if r.KeepPath && strings.ContainsAny(r.URL, "?#") {
+				bad("a redirect that keeps the path cannot have a ? or # in its URL")
+			}
+			if !slices.Contains(RedirectCodes, r.Code) {
+				bad("%d is not a redirect status; use one of %v", r.Code, RedirectCodes)
+			}
+		} else if _, ok := backends[h.BackendID]; !ok {
 			bad("backend %d does not exist", h.BackendID)
+		}
+		if _, ok := lists[h.AccessListID]; !ok && h.AccessListID != 0 {
+			bad("access list %d does not exist", h.AccessListID)
 		}
 		if _, ok := certificates[h.CertificateID]; !ok && h.CertificateID != 0 {
 			bad("certificate %d does not exist", h.CertificateID)
@@ -298,6 +368,11 @@ func (s State) Validate() error {
 			bad("backend %d does not exist", t.BackendID)
 		} else if b.Balance == "uri" {
 			bad("backend %q balances by URL, which a TCP service cannot see", b.Name)
+		}
+		if l, ok := lists[t.AccessListID]; !ok && t.AccessListID != 0 {
+			bad("access list %d does not exist", t.AccessListID)
+		} else if len(l.Users) > 0 {
+			bad("access list %q asks for a password, which a TCP service cannot do", l.Name)
 		}
 		if (t.Port == 0) == (len(t.Domains) == 0) {
 			bad("service %q needs either a port or domains", t.Name)

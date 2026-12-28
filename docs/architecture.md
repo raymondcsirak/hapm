@@ -96,6 +96,14 @@ Lookup order for HTTP is exact domain, then a one-level wildcard, then the defau
 
 A client that asks `:443` for a name without a certificate gets a TLS error, not someone else's certificate. A host that has a certificate which also covers other hosts does not turn HTTPS on for those.
 
+## Access lists and redirects
+
+An access list has address rules, users, or both. The first rule that has the visitor's address decides, and with an "allow" rule everyone else is refused. Whoever gets past the rules needs a password if there are users. Optionally, allowed addresses skip the password and all others get in with one. HAProxy removes the password before the request goes to a server. TCP services can use lists without users.
+
+A host sends visitors to a backend or redirects them. Forcing HTTPS comes first, so nobody types a password on a plain HTTP page of a host that has HTTPS, then the access list, then the redirect. Let's Encrypt's challenges for domains that HAPM manages skip all three.
+
+Access lists are not part of a snapshot, like certificates, so going back never brings back an old password.
+
 ## TCP services
 
 A TCP service links a port, or domains on `:443`, to a backend. HAProxy renders a second backend for it in TCP mode, `tcp_<id>`, because the one for hosts looks inside HTTP. Of the backend's settings, a service uses the servers, their weights and states, and the load balancing. It ignores HTTPS to servers, sticky cookies and the health check path, because it passes bytes on as they are.
@@ -135,16 +143,15 @@ On a Docker network, servers can be container names. HAProxy starts even if a na
 
 | Table | Key fields |
 |---|---|
-| `proxy_hosts` | enabled, backend, certificate (optional), force_https, hsts, access list, advanced |
+| `proxy_hosts` | enabled, backend or redirect, certificate (optional), force_https, hsts, access list |
 | `domains` | name (unique across all hosts), host |
-| `backends` | name, balance, check_path, sticky |
+| `backends` | name, balance, check_path, sticky, advanced |
 | `servers` | backend, position, address, port, weight, tls, tls_skip_verify, state |
 | `services` | name, enabled, backend, port or domains, proxy_protocol |
-| `redirects` | target, status code, keep_path |
 | `certificates` | source (`acme` or `custom`), domains, challenge, dns_credential, encrypted chain and key, expires_at, error, next_attempt |
 | `acme_accounts` | authority, encrypted key |
 | `dns_credentials` | provider, encrypted values |
-| `access_lists`, `access_rules` | allow/deny CIDRs, basic auth users |
+| `access_lists` | name, allow and deny rules, users with password hashes, skip_password |
 | `users`, `sessions` | password hash, role |
 | `applies` | action, error, state snapshot, user, time |
 | `audit_log` | user, action, object, time |
@@ -182,5 +189,5 @@ The admin UI controls all inbound traffic and holds private keys, so treat it as
 - **The admin port speaks plain HTTP**, so use it on a trusted network or through an SSH tunnel or VPN.
 - **Private keys, DNS accounts and ACME account keys** are encrypted in the database with `/data/secret.key`. The API never returns them. This protects a leaked database, not a leaked `/data` volume. The certificates in use are also in the current generation, readable only by the HAProxy user, because HAProxy needs them.
 - **Forwarded headers** from clients are dropped unless the client is in the trusted proxies list.
-- **The advanced field** is limited to administrators and to an allowlist of directives. The check must use HAProxy's quoting rules, because a quoted section keyword passes a simple text filter and `haproxy -c`.
+- **The advanced field** is limited to an allowlist of directives (decision 15). The check uses HAProxy's quoting rules, because a quoted section keyword passes a simple text filter and `haproxy -c`.
 - **Port 81** should not be exposed to the internet. The example compose file binds it to `127.0.0.1`.

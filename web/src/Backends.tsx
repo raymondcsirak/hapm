@@ -163,18 +163,20 @@ export type Draft = {
   balance: BackendInput["balance"];
   sticky: boolean;
   checkPath: string;
+  advanced: string;
   servers: { key: number; address: string; port: string; weight: string; tls: boolean; verify: boolean; state: Server["state"] }[];
 };
 
 let lastKey = 0;
 const emptyServer = () => ({ key: ++lastKey, address: "", port: "", weight: "1", tls: false, verify: true, state: "active" as const });
-export const emptyDraft = (): Draft => ({ name: "", balance: "roundrobin", sticky: false, checkPath: "", servers: [emptyServer()] });
+export const emptyDraft = (): Draft => ({ name: "", balance: "roundrobin", sticky: false, checkPath: "", advanced: "", servers: [emptyServer()] });
 
 const toDraft = (b: Backend): Draft => ({
   name: b.name,
   balance: b.balance,
   sticky: b.sticky,
   checkPath: b.check_path,
+  advanced: b.advanced,
   servers: b.servers.map((s) => ({ key: ++lastKey, address: s.address, port: String(s.port), weight: String(s.weight), tls: !!s.tls, verify: !s.tls_skip_verify, state: s.state })),
 });
 
@@ -183,6 +185,7 @@ export const fromDraft = (d: Draft): BackendInput => ({
   balance: d.balance,
   sticky: d.sticky,
   check_path: d.checkPath.trim(),
+  advanced: d.advanced,
   servers: d.servers.map(
     (s): Server => ({
       address: s.address,
@@ -386,6 +389,33 @@ function BackendFields({
               />
             </div>
           )}
+          <details open={!!draft.advanced || undefined}>
+            <summary>More HAProxy lines</summary>
+            <div className="stack">
+              <Field
+                label="Lines for this backend"
+                hint={
+                  <>
+                    For headers, paths, timeouts and compression, such as <code>timeout server 5m</code>. Lines that open ports, read files or
+                    run code are refused.
+                  </>
+                }
+              >
+                {(p) => (
+                  <textarea
+                    {...p}
+                    className="pem"
+                    rows={4}
+                    value={draft.advanced}
+                    onChange={(e) => onChange({ ...draft, advanced: e.target.value })}
+                    placeholder={"http-request set-header X-Example 'some value'"}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                )}
+              </Field>
+            </div>
+          </details>
         </>
       )}
     </>

@@ -389,6 +389,113 @@ func TestCertificates(t *testing.T) {
 	c.do(204, "DELETE", "/dns-credentials/1", "")
 }
 
+func TestAccessRedirectsAndAdvanced(t *testing.T) {
+	p, port := startHAProxy(t)
+	c := newCaller(t, newServer(t, port, p))
+	c.do(200, "POST", "/setup", setupBody)
+	echo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "%s|%s", r.Header.Get("Authorization"), r.Header.Get("X-Extra"))
+	}))
+	defer echo.Close()
+	get := func(host, path, user, password string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", fmt.Sprintf("http://127.0.0.1:%d%s", port, path), nil)
+		req.Host, req.Close = host, true
+		if user != "" {
+			req.SetBasicAuth(user, password)
+		}
+		res, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return res.StatusCode, res.Header.Get("Location") + string(body)
+	}
+	want := func(code int, body, host, path, user, password string) {
+		t.Helper()
+		if gotCode, got := get(host, path, user, password); gotCode != code || body != "" && got != body {
+			t.Errorf("%s%s as %q: got %d %q, want %d %q", host, path, user, gotCode, got, code, body)
+		}
+	}
+	c.do(422, "POST", "/hosts", `{"domains": ["a.test"], "backend_id": 1, "redirect": {"url": "https://x.test"}}`)
+	c.do(200, "POST", "/backends", fmt.Sprintf(`{"name": "App", "servers": [{"address": "127.0.0.1", "port": %d}],
+		"advanced": "http-request set-header X-Extra \"a b\" # yes"}`, echo.Listener.Addr().(*net.TCPAddr).Port))
+	if got := c.do(422, "PUT", "/backends/1", `{"name": "App", "servers": [{"address": "a", "port": 1}], "advanced": "\n'frontend' evil"}`); !strings.Contains(got, "line 2") {
+		t.Errorf("the error does not name the line: %s", got)
+	}
+
+	// Redirects.
+	c.do(200, "POST", "/hosts", `{"domains": ["old.test"], "redirect": {"url": "https://new.test/a%20b/", "code": 301, "keep_path": true}}`)
+	c.do(200, "POST", "/hosts", `{"domains": ["page.test"], "redirect": {"url": "https://new.test/$x?y=(1)#z"}}`)
+	want(301, "https://new.test/a%20b/deep?q=1", "old.test", "/deep?q=1", "", "")
+	want(302, "https://new.test/$x?y=(1)#z", "page.test", "/deep?q=1", "", "")
+
+	// Access lists.
+	list := func(rules, users, rest string) string {
+		return fmt.Sprintf(`{"name": "List", "rules": [%s], "users": [%s]%s}`, rules, users, rest)
+	}
+	const allowMe, denyMe, allowOther = `{"action": "allow", "source": "127.0.0.0/8"}`, `{"action": "deny", "source": "127.0.0.1"}`, `{"action": "allow", "source": "10.0.0.0/8"}`
+	const ann = `{"name": "ann", "password": "correct horse"}`
+	c.do(422, "POST", "/access-lists", list("", "", ""))
+	c.do(422, "POST", "/access-lists", list("", `{"name": "ann"}`, ""))
+	c.do(422, "POST", "/access-lists", list("", `{"name": "ann", "password": "short"}`, ""))
+	c.do(200, "POST", "/access-lists", list(allowMe, "", ""))
+	c.do(200, "POST", "/hosts", `{"domains": ["a.test"], "backend_id": 1, "access_list_id": 1}`)
+	c.do(200, "POST", "/hosts", `{"domains": ["open.test"], "backend_id": 1}`)
+	set := func(rules, users, rest string) {
+		t.Helper()
+		if got := c.do(200, "PUT", "/access-lists/1", list(rules, users, rest)); strings.Contains(got, "$2") {
+			t.Errorf("the hash is in the answer: %s", got)
+		}
+	}
+	want(200, "|a b", "a.test", "/", "", "")
+	set(allowOther, "", "")
+	want(403, "", "a.test", "/", "", "")
+	want(403, "", "a.test", "/.well-known/acme-challenge/x", "", "")
+	want(200, "|a b", "open.test", "/", "", "")
+	set(denyMe+","+allowMe, "", "")
+	want(403, "", "a.test", "/", "", "")
+	set(allowMe+","+denyMe, "", "")
+	want(200, "|a b", "a.test", "/", "", "")
+
+	set("", ann, "")
+	want(401, "", "a.test", "/", "", "")
+	want(401, "", "a.test", "/", "ann", "wrong horse")
+	want(200, "|a b", "a.test", "/", "ann", "correct horse")
+	set(allowMe, `{"name": "ann"}`, "") // keeps the password
+	want(401, "", "a.test", "/", "", "")
+	want(200, "|a b", "a.test", "/", "ann", "correct horse")
+	set(allowOther, `{"name": "ann"}`, "")
+	want(403, "", "a.test", "/", "ann", "correct horse")
+	set(allowMe, `{"name": "ann"}`, `, "skip_password": true`)
+	want(200, "|a b", "a.test", "/", "", "")
+	want(200, "Basic eDp5|a b", "a.test", "/", "x", "y") // meant for the server
+	set(allowOther, `{"name": "ann"}`, `, "skip_password": true`)
+	want(401, "", "a.test", "/", "", "")
+	want(200, "|a b", "a.test", "/", "ann", "correct horse")
+	set(denyMe, `{"name": "ann"}`, `, "skip_password": true`)
+	want(403, "", "a.test", "/", "ann", "correct horse")
+
+	if got := c.do(200, "GET", "/access-lists", ""); strings.Contains(got, "$2") || !strings.Contains(got, `"users":[{"name":"ann"}]`) {
+		t.Errorf("access lists: %s", got)
+	}
+	service := fmt.Sprintf(`{"name": "Raw", "port": %d, "backend_id": 1, "access_list_id": 1}`, port+2)
+	c.do(422, "POST", "/services", service)
+	set(denyMe, "", "")
+	c.do(200, "POST", "/services", service)
+	if got := visit(port+2, "x"); !strings.Contains(got, "EOF") && !strings.Contains(got, "reset") {
+		t.Errorf("a refused visitor of a service got %q", got)
+	}
+	set(allowMe, "", "")
+	if got := visit(port+2, "x"); got != "|" {
+		t.Errorf("an allowed visitor of a service got %q", got)
+	}
+	if got := c.do(409, "DELETE", "/access-lists/1", ""); !strings.Contains(got, "a.test, Raw") {
+		t.Errorf("the error does not say who uses the list: %s", got)
+	}
+}
+
 func TestServicesAndMetrics(t *testing.T) {
 	p, port := startHAProxy(t)
 	s := newServer(t, port, p)

@@ -177,6 +177,49 @@ test("from first run to rollback", async ({ page }) => {
   await expect(page.getByRole("rowheader", { name: "app.test, *.app.test" })).toBeVisible();
   await page.getByRole("link", { name: "Hosts" }).click();
 
+  // A redirect, limited to other addresses at first.
+  await page.getByRole("link", { name: "Access" }).click();
+  await page.getByRole("button", { name: "Add access list" }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Office");
+  await dialog.getByRole("button", { name: "Add address" }).click();
+  await dialog.getByLabel("Address of rule 1").fill("198.51.100.0/24");
+  await dialog.getByRole("button", { name: "Add user" }).click();
+  await dialog.getByLabel("Name of user 1").fill("ann");
+  await dialog.getByLabel("Password of user 1").fill("correct horse");
+  await dialog.getByLabel("Allowed addresses need no password").check();
+  await expect(dialog.getByRole("status")).toHaveText("Lets in 198.51.100.0/24, and everyone else with a password (ann).");
+  await shot(page, "access-list");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("link", { name: "Hosts" }).click();
+  await page.getByRole("button", { name: "Add host" }).click();
+  await dialog.getByLabel("Domains").fill("old.test");
+  await dialog.getByLabel("Visitors get").selectOption("A redirect to another address");
+  await dialog.getByLabel("Address", { exact: true }).fill("https://new.test");
+  await dialog.getByLabel("Who can use it").selectOption("Office");
+  await shot(page, "add-redirect");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Redirects to https://new.test")).toBeVisible();
+  expect((await visit("old.test")).status).toBe(401);
+  await page.getByRole("button", { name: "Edit old.test" }).click();
+  await dialog.getByLabel("Who can use it").selectOption("Everyone");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  expect((await visit("old.test")).status).toBe(302);
+  await shot(page, "hosts-redirect");
+  await page.getByRole("link", { name: "Backends" }).click();
+  await page.getByRole("button", { name: "Edit app.test" }).click();
+  await dialog.getByText("More HAProxy lines").click();
+  await dialog.getByLabel("Lines for this backend").fill("bind :99");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toContainText('line 1 of the advanced field: "bind" is not allowed');
+  await dialog.getByLabel("Lines for this backend").fill("http-response set-status 201");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  expect((await visit("app.test")).status).toBe(201);
+  await page.getByRole("link", { name: "Hosts" }).click();
+
   // HTTPS with an uploaded certificate.
   await page.emulateMedia({ colorScheme: "light" });
   await page.getByRole("link", { name: "Certificates" }).click();
@@ -227,7 +270,7 @@ test("from first run to rollback", async ({ page }) => {
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("No certificate yet")).toBeVisible();
-  expect((await visit("auto.test")).status).toBe(200);
+  expect((await visit("auto.test")).status).toBe(201);
   await shot(page, "hosts-https");
   await page.getByRole("link", { name: "Certificates" }).click();
   await expect(page.getByText("The last attempt failed")).toBeVisible();

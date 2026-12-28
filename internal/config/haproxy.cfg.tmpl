@@ -25,7 +25,13 @@ defaults
     timeout http-request 10s
     # A name that does not resolve must not stop HAProxy from starting.
     default-server init-addr libc,none resolvers system resolve-prefer ipv4
-{{if or .TLSHosts .Passthrough}}
+{{range .AccessLists}}{{if .Users}}
+userlist {{access .ID}}
+{{- range .Users}}
+    user {{.Name}} password '{{.PasswordHash}}'
+{{- end}}
+{{end}}{{end}}
+{{- if or .TLSHosts .Passthrough}}
 frontend fe_tls
     mode tcp
     option tcplog
@@ -63,7 +69,12 @@ frontend fe_https
 {{- template "host"}}
     http-response set-header Strict-Transport-Security max-age=31536000 if { var(txn.host),map(maps/hsts.map) -m found }
     # A certificate can cover more domains than the hosts that use it.
-    use_backend be_default unless { var(txn.host),map(maps/https.map) -m found }
+    http-request unset-var(txn.host) unless { var(txn.host),map(maps/https.map) -m found }
+    http-request set-var(txn.access) var(txn.host),map(maps/access.map)
+{{- template "access" .}}
+{{- range .Redirects}}{{if .HTTPS}}
+    http-request redirect {{.Rule}} if { var(txn.host) -m str {{.Host}} }
+{{- end}}{{end}}
 {{- template "route"}}
 {{end}}
 frontend fe_http
@@ -78,6 +89,11 @@ frontend fe_http
     acl is_acme path_beg /.well-known/acme-challenge/
     acl is_acme_domain var(txn.domain),map(maps/acme.map) -m found
     http-request redirect scheme https code 308 if { var(txn.host),map(maps/force-https.map) -m found } !is_acme
+    http-request set-var(txn.access) var(txn.host),map(maps/access.map) unless is_acme is_acme_domain
+{{- template "access" .}}
+{{- range .Redirects}}
+    http-request redirect {{.Rule}} if { var(txn.host) -m str {{.Host}} } !is_acme
+{{- end}}
     use_backend be_acme if is_acme is_acme_domain
 {{- template "route"}}
 
@@ -102,6 +118,9 @@ backend {{backend .ID}}
     http-check send meth GET uri {{.CheckPath}} ver HTTP/1.1 hdr Host {{$.CheckHost .ID}}
     http-check expect status 200-399
 {{- end}}
+{{- range advanced .Advanced}}
+    {{.}}
+{{- end}}
 {{- range $i, $s := .Servers}}
     server {{server $i}} {{address $s}} {{options $s}}{{tls $s}}{{if $b.Sticky}} cookie {{cookie $s}}{{end}}{{if index $.Unresolved $s.Address}} init-addr none{{end}}
 {{- end}}
@@ -119,6 +138,15 @@ frontend fe_tcp_{{.ID}}
 {{end}}
 backend {{service .ID}}
     mode tcp
+{{- with $.AccessList .AccessListID}}
+{{- range .Rules}}
+    tcp-request content set-var(txn.rule) str({{.Action}}) if !{ var(txn.rule) -m found } { src {{.Source}} }
+{{- end}}
+    tcp-request content reject if { var(txn.rule) -m str deny }
+{{- if .OnlyRules}}
+    tcp-request content reject unless { var(txn.rule) -m found }
+{{- end}}
+{{- end}}
 {{- with $.Backend .BackendID}}
 {{- template "balance" .}}
 {{- range $i, $s := .Servers}}
@@ -144,6 +172,25 @@ frontend fe_metrics
     hash-type consistent
 {{- end}}
 {{- end -}}
+
+{{- /* txn.access is the list of the host. txn.rule is the first rule that matches. */ -}}
+{{- define "access"}}
+{{- range .AccessLists}}
+{{- $is := printf "{ var(txn.access) -m str %s }" (access .ID)}}
+{{- range .Rules}}
+    http-request set-var(txn.rule) str({{.Action}}) if {{$is}} !{ var(txn.rule) -m found } { src {{.Source}} }
+{{- end}}
+    http-request deny deny_status 403 if {{$is}} { var(txn.rule) -m str deny }
+{{- if .OnlyRules}}
+    http-request deny deny_status 403 if {{$is}} !{ var(txn.rule) -m found }
+{{- end}}
+{{- if .Users}}
+    http-request auth realm Restricted if {{$is}} !{ http_auth({{access .ID}}) }{{if .SkipPassword}} !{ var(txn.rule) -m str allow }{{end}}
+    # The server must not see this password.
+    http-request del-header Authorization if {{$is}} { http_auth({{access .ID}}) }
+{{- end}}
+{{- end}}
+{{- end}}
 
 {{- /* Finds the host for a request. txn.host is its key in all other maps. */ -}}
 {{- define "host"}}
