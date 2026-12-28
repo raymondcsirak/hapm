@@ -28,7 +28,7 @@ The master answers some commands, such as `show proc`, only after the client has
 1. `@!<pid> shutdown frontend <name>` for each frontend stops it from taking connections. The process keeps the socket, though.
 2. `expert-mode on; @!<pid> debug dev exit 0` makes it exit. The master treats that like any old worker that is done.
 
-A new worker takes over the sockets of the current one. If the current one has died, the new worker opens its own, and the kernel then sends part of the visitors to the socket of an older worker, where nobody answers. HAPM ends the older workers at once in that case, even if they have open connections.
+A new worker takes over the sockets of the current one. If the current one has died, the new worker opens its own, and the kernel then sends part of the visitors to the socket of an older worker, where nobody answers. HAPM ends the older workers at once in that case, even if they have open connections. The master also waits for them before it exits after a crash, so without that, HAProxy would not restart until their last connection is done.
 
 ## Failed servers
 

@@ -165,6 +165,38 @@ done
 [ "$(docker exec "$id" pidof haproxy | wc -w)" -eq 2 ] || fail "old processes pile up"
 echo "ok: old processes stop without signals"
 
+processes() { docker exec "$id" pidof haproxy | wc -w; }
+access() { api PUT /hosts/1 "{\"domains\": [\"demo.localhost\"], \"backend_id\": 1, \"access_list_id\": $1}" >/dev/null; }
+hold() { # access lists: two changes that leave an old process each, with an open connection
+    for list in "$@"; do
+        docker exec -d "$id" sh -c 'sleep 300 | nc 127.0.0.1 9000'
+        sleep 0.5
+        access $list
+    done
+    [ "$(processes)" -eq 4 ] || fail "$(processes) processes instead of 4"
+}
+crash() { # the current process
+    in_hapm 'master() { echo "$1" | socat -t5 - UNIX-CONNECT:/run/hapm/master.sock; }
+        master "expert-mode on; @!$(master "show proc" | awk "\$2 == \"worker\" && \$3 == 0 { print \$1 }") debug dev exit 1"'
+}
+api POST /services '{"name": "Demo", "port": 9000, "backend_id": 1}' >/dev/null
+hold 0 1
+for _ in $(seq 40); do
+    [ "$(code demo.localhost "$http")" = 403 ] || fail "an old process with an open connection still takes requests"
+done
+crash
+access 0
+for _ in $(seq 40); do
+    [ "$(code demo.localhost "$http")" = 200 ] || fail "requests get lost after a crash and a change"
+done
+[ "$(processes)" -eq 2 ] || fail "$(processes) processes after a crash and a change"
+hold 1 0
+crash
+[ "$(code demo.localhost "$http")" = 000 ] || fail "the current process did not crash"
+wait_for demo.localhost "$http" 200
+[ "$(processes)" -eq 2 ] || fail "$(processes) processes after a crash"
+echo "ok: recovers from a crash while old processes have open connections"
+
 # --- Host networking: needs port 80 on this machine ---
 
 docker rm -f "$id" >/dev/null

@@ -160,9 +160,14 @@ func (p *Pipeline) endWorkers(ctx context.Context, pids []string, force bool) er
 			p.mu.Lock()
 			defer p.mu.Unlock()
 			// Without an answer, HAProxy has restarted or is gone, and so are they.
-			if pids, err := p.servingOldWorkers(context.Background()); err == nil {
-				p.endWorkers(context.Background(), pids, false)
+			pids, err := p.servingOldWorkers(context.Background())
+			if err != nil {
+				return
 			}
+			// If the current worker died, HAProxy restarts, but only after the last
+			// old worker is gone. Until then, nobody takes new connections.
+			current, _, err := p.workers(context.Background())
+			p.endWorkers(context.Background(), pids, err == nil && current == "")
 		})
 	}
 	return errors.Join(errs...)

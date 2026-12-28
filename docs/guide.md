@@ -206,19 +206,7 @@ After a change, HAProxy starts a new process and tells the old one to stop. If t
 
 ### AppArmor
 
-Some systems do not let the processes in a container send signals to each other. This was seen with Docker's AppArmor profile on Ubuntu 26.04. HAPM works around it, so changes need nothing from you. Two things are left:
-
-- `docker stop` can take 10 seconds.
-- If HAProxy's own process crashes, it cannot restart itself. Your sites are then down until you restart the container.
-
-If the second matters to you, turn the profile off for this container in `compose.yml`:
-
-```yaml
-    security_opt:
-      - apparmor=unconfined
-```
-
-This removes one layer of protection around the container. Docker's other limits stay, and HAPM and HAProxy do not run as root.
+Some systems do not let the processes in a container send signals to each other. This was seen with Docker's AppArmor profile on Ubuntu 26.04. HAPM works around it, so you do not have to change anything. Only `docker stop` can take 10 seconds.
 
 ### Logs
 
