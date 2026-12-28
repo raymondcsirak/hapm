@@ -36,8 +36,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: UI tests in Chrome
+      - name: UI tests in a browser
         run: |
           npm ci --prefix web
           npm run check --prefix web
+          # The ARM machines have no Chrome.
+          if ! command -v google-chrome; then
+            (cd web && npx playwright install --with-deps chromium)
+            export HAPM_BROWSER=chromium
+          fi
           test/ui.sh hapm:ci
