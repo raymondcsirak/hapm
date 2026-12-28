@@ -25,9 +25,11 @@ type Series struct {
 
 // Recorder turns HAProxy's counters into rates.
 type Recorder struct {
-	Read func(context.Context) (map[string]apply.Counters, error)
+	// Read also returns an ID of the HAProxy worker that did the counting.
+	Read func(context.Context) (worker string, counters map[string]apply.Counters, err error)
 
 	mu     sync.Mutex
+	worker string
 	last   map[string]apply.Counters
 	series map[string]*Series
 	length int
@@ -39,12 +41,12 @@ func (r *Recorder) Run(ctx context.Context) {
 	defer tick.Stop()
 	failing := false
 	for {
-		now, err := r.Read(ctx)
+		worker, now, err := r.Read(ctx)
 		if err != nil && !failing && ctx.Err() == nil {
 			log.Printf("cannot read traffic: %v", err)
 		}
 		failing = err != nil
-		r.record(now) // a failure is a gap of zeros
+		r.record(worker, now) // a failure is a gap of zeros
 		select {
 		case <-ctx.Done():
 			return
@@ -53,13 +55,19 @@ func (r *Recorder) Run(ctx context.Context) {
 	}
 }
 
-func (r *Recorder) record(now map[string]apply.Counters) {
+func (r *Recorder) record(worker string, now map[string]apply.Counters) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.series == nil {
+		if now == nil {
+			return
+		}
 		// Traffic from before the first reading has no known duration.
-		r.series, r.last = map[string]*Series{}, now
+		r.series, r.worker, r.last = map[string]*Series{}, worker, now
 		return
+	}
+	if now != nil && worker != r.worker { // a reload starts the counters at zero
+		r.worker, r.last = worker, nil
 	}
 	for key := range now {
 		if r.series[key] == nil {
@@ -91,10 +99,7 @@ func idle(values []float64) bool {
 }
 
 func push(values []float64, now, before int64) []float64 {
-	delta := now - before
-	if delta < 0 { // a reload starts the counters at zero
-		delta = now
-	}
+	delta := max(now-before, 0) // zero if there is no reading
 	if len(values) == points {
 		values = append(values[:0:0], values[1:]...)
 	}

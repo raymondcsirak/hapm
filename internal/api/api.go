@@ -564,7 +564,8 @@ func findHost(st *config.State, id int) (int, error) {
 
 type backendStatus struct {
 	BackendID int            `json:"backend_id"`
-	Servers   []serverStatus `json:"servers"` // in the order of the backend's servers
+	ServiceID int            `json:"service_id,omitempty"` // a TCP service checks the servers by itself
+	Servers   []serverStatus `json:"servers"`              // in the order of the backend's servers
 }
 
 type serverStatus struct {
@@ -598,6 +599,20 @@ func (s *Server) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 			bs.Servers = append(bs.Servers, serverStatus{srv.Address, srv.Port, st})
 		}
 		result = append(result, bs)
+		for _, t := range state.Services {
+			if t.BackendID != b.ID || !t.Enabled {
+				continue
+			}
+			ts := backendStatus{BackendID: b.ID, ServiceID: t.ID}
+			for i, srv := range b.Servers {
+				st, ok := live[config.ServiceName(t.ID)+"/"+config.ServerName(i)]
+				if !ok {
+					st.Status = "unknown"
+				}
+				ts.Servers = append(ts.Servers, serverStatus{srv.Address, srv.Port, st})
+			}
+			result = append(result, ts)
+		}
 	}
 	return result, nil
 }

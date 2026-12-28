@@ -198,9 +198,15 @@ func visit(port int, host string) string {
 	return string(body)
 }
 
+// upstream answers every path but /missing.
 func upstream(t *testing.T, body string) int {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, body) }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/missing" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		fmt.Fprint(w, body)
+	}))
 	t.Cleanup(srv.Close)
 	return srv.Listener.Addr().(*net.TCPAddr).Port
 }
@@ -409,6 +415,18 @@ func TestServicesAndMetrics(t *testing.T) {
 	}
 	if got := c.do(409, "DELETE", "/backends/1", ""); !strings.Contains(got, "Web") {
 		t.Errorf("the error does not say who uses the backend: %s", got)
+	}
+	// The HTTP check of the backend fails, but the service only needs the port.
+	c.do(200, "PUT", "/backends/1", strings.Replace(strings.TrimPrefix(backend, `"backend": `), `"servers"`, `"check_path": "/missing", "servers"`, 1))
+	for i := 0; ; i++ {
+		got = c.do(200, "GET", "/status", "")
+		own, service, _ := strings.Cut(got, `"service_id":1`)
+		if strings.Contains(own, `"status":"down"`) && strings.Contains(service, `"status":"up"`) {
+			break
+		} else if i == 100 {
+			t.Fatalf("status: %s", got)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	c.do(404, "PUT", "/services/2", body(`"backend_id": 1`))
 	c.do(200, "PUT", "/services/1", body(`"backend_id": 1, "enabled": false`))
