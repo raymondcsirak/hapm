@@ -4,7 +4,6 @@ package api
 
 import (
 	"context"
-	"crypto/subtle"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -43,6 +42,9 @@ type Server struct {
 	Traffic *traffic.Recorder
 	// MetricsToken opens /metrics. Empty turns it off.
 	MetricsToken string
+	// Restart stops this process, for the supervisor to start it again.
+	Restart func()
+	Version string
 
 	logins limiter
 }
@@ -105,6 +107,12 @@ func (s *Server) routes() []route {
 		{"DELETE /dns-credentials/{id}", s.deleteDNSCredential, false},
 		{"GET /status", s.status, false},
 		{"GET /traffic", s.traffic, false},
+		{"GET /users", s.listUsers, false},
+		{"POST /users", s.createUser, false},
+		{"DELETE /users/{id}", s.deleteUser, false},
+		{"GET /activity", s.activity, false},
+		{"POST /backup", s.backup, false},
+		{"POST /restore", s.restore, true},
 		{"GET /applies", s.applies, false},
 		{"POST /applies/{id}/rollback", s.rollback, false},
 	}
@@ -155,7 +163,11 @@ func username(r *http.Request) string {
 
 func (s *Server) wrap(rt route) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		limit := int64(maxBody)
+		if rt.pattern == "POST /restore" {
+			limit = maxBackup
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if !rt.public {
@@ -173,6 +185,11 @@ func (s *Server) wrap(rt route) http.Handler {
 		}
 		if result == nil {
 			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if data, ok := result.([]byte); ok {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Write(data)
 			return
 		}
 		send(w, http.StatusOK, result)
@@ -254,13 +271,14 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) (any, error) {
 	} else if done {
 		return nil, fail(http.StatusConflict, "%v", store.ErrSetupDone)
 	}
-	if s.SetupToken == "" || subtle.ConstantTimeCompare([]byte(c.Token), []byte(s.SetupToken)) != 1 {
-		return nil, fail(http.StatusForbidden, "wrong setup token; the container log shows the right one")
+	if err := s.checkSetupToken(c.Token); err != nil {
+		return nil, err
 	}
-	c.Username = strings.TrimSpace(c.Username)
-	if c.Username == "" || len(c.Username) > 100 {
-		return nil, fail(http.StatusUnprocessableEntity, "the user name must have 1 to 100 characters")
+	name, err := checkUsername(c.Username)
+	if err != nil {
+		return nil, err
 	}
+	c.Username = name
 	if err := checkPassword(c.Password); err != nil {
 		return nil, err
 	}
@@ -269,6 +287,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) (any, error) {
 	} else if err != nil {
 		return nil, err
 	}
+	s.logActivity(r, c.Username, "Set up HAPM")
 	return s.startSession(w, r, c)
 }
 
@@ -305,6 +324,7 @@ func (s *Server) changePassword(_ http.ResponseWriter, r *http.Request) (any, er
 		return nil, fail(http.StatusForbidden, "the current password is wrong")
 	} else if err == nil {
 		s.logins.reset(client)
+		s.logActivity(r, username(r), "Change password")
 	}
 	return nil, err
 }
@@ -321,6 +341,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 	user, err := s.startSession(w, r, c)
 	if err == nil {
 		s.logins.reset(client)
+		s.logActivity(r, c.Username, "Log in")
+	} else {
+		// Without the name: people type passwords into the wrong field.
+		s.logActivity(r, "", "Failed login")
 	}
 	return user, err
 }
@@ -352,7 +376,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) (any, error) {
 }
 
 func (s *Server) me(_ http.ResponseWriter, r *http.Request) (any, error) {
-	return map[string]string{"username": username(r)}, nil
+	return map[string]string{"username": username(r), "version": s.Version}, nil
 }
 
 // --- Backends ---------------------------------------------------------------

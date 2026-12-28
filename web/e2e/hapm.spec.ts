@@ -50,7 +50,7 @@ test("from first run to rollback", async ({ page }) => {
   await shot(page, "setup");
   await page.getByLabel("Setup token").fill("wrong");
   await page.getByLabel("User name").fill("me");
-  await page.getByLabel("Password").fill("correct horse");
+  await page.getByLabel("Password", { exact: true }).fill("correct horse");
   await page.getByRole("button", { name: "Create user" }).click();
   await expect(page.getByRole("alert")).toContainText("wrong setup token");
   await page.getByLabel("Setup token").fill(process.env.HAPM_TOKEN!);
@@ -282,12 +282,27 @@ test("from first run to rollback", async ({ page }) => {
   await shot(page, "certificates-phone");
   await page.setViewportSize({ width: 1280, height: 720 });
 
-  await page.getByRole("link", { name: "Account" }).click();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Add user" }).click();
+  await page.getByLabel("User name").fill("ann");
+  await page.getByRole("dialog").getByLabel("Password").fill("correct horse");
+  await page.getByRole("dialog").getByRole("button", { name: "Add user" }).click();
+  await page.getByRole("button", { name: "Delete ann" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("button", { name: "Delete ann" })).toBeHidden();
+  await expect(page.getByText("Delete user ann")).toBeVisible();
+
+  await page.getByLabel("Password for the backup").fill("backup password");
+  await page.getByLabel("Your own password").fill("correct horse");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download backup" }).click();
+  const backup = await (await download).path();
+
   await page.getByLabel("Current password").fill("correct horse");
   await page.getByLabel("New password").fill("battery staple");
   await page.getByRole("button", { name: "Change password" }).click();
   await expect(page.getByRole("status")).toHaveText("Password changed.");
-  await shot(page, "account");
+  await shot(page, "settings");
   await page.getByRole("button", { name: "Log out" }).click();
   await page.getByLabel("User name").fill("me");
   await page.getByLabel("Password").fill("correct horse");
@@ -295,7 +310,18 @@ test("from first run to rollback", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("wrong user name or password");
   await page.getByLabel("Password").fill("battery staple");
   await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page.getByRole("heading", { name: "me", exact: true })).toBeVisible();
+
+  // The backup is from before the new password.
+  await page.getByLabel("Backup file").setInputFiles(backup);
+  await page.getByLabel("Password of the backup").fill("wrong password");
+  await page.getByRole("button", { name: "Replace everything" }).click();
+  await expect(page.getByRole("alert")).toContainText("the backup password is wrong");
+  await page.getByLabel("Password of the backup").fill("backup password");
+  await page.getByRole("button", { name: "Replace everything" }).click();
+  await page.getByLabel("User name").fill("me", { timeout: 30_000 });
+  await page.getByLabel("Password").fill("correct horse");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page.getByText("Restore a backup")).toBeVisible();
 
   expect(problems).toEqual([]);
 });

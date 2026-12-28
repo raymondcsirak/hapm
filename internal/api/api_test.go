@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -500,6 +501,89 @@ func TestAccessRedirectsAndAdvanced(t *testing.T) {
 	}
 	if got := c.do(409, "DELETE", "/access-lists/1", ""); !strings.Contains(got, "a.test, Raw") {
 		t.Errorf("the error does not say who uses the list: %s", got)
+	}
+}
+
+func TestUsersAndActivity(t *testing.T) {
+	s := newServer(t, 80, nil)
+	c, other := newCaller(t, s), newCaller(t, s)
+	c.do(200, "POST", "/setup", setupBody)
+	const ann = `{"username": "ann", "password": "battery staple"}`
+	c.do(422, "POST", "/users", `{"username": "ann", "password": "short"}`)
+	c.do(422, "POST", "/users", `{"username": "a\nb", "password": "battery staple"}`)
+	c.do(200, "POST", "/users", ann)
+	c.do(422, "POST", "/users", ann)
+	other.do(200, "POST", "/login", ann)
+	other.do(401, "POST", "/login", `{"username": "battery staple", "password": "ann"}`)
+	other.do(422, "DELETE", "/users/2", "") // themselves
+	c.do(204, "DELETE", "/users/2", "")
+	c.do(404, "DELETE", "/users/2", "")
+	other.do(401, "GET", "/me", "")
+	if got := c.do(200, "GET", "/users", ""); got != `[{"id":1,"username":"me"}]`+"\n" {
+		t.Errorf("users: %s", got)
+	}
+	got := c.do(200, "GET", "/activity", "")
+	for _, want := range []string{`"username":"me","address":"127.0.0.1","action":"Delete user ann"`, `"username":"ann","address":"127.0.0.1","action":"Log in"`, `"username":"","address":"127.0.0.1","action":"Failed login"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("activity has no %s: %s", want, got)
+		}
+	}
+	if strings.Contains(got, "staple") {
+		t.Errorf("activity has a password: %s", got)
+	}
+}
+
+func TestBackup(t *testing.T) {
+	p, port := startHAProxy(t)
+	s := newServer(t, port, p)
+	c := newCaller(t, s)
+	c.do(200, "POST", "/setup", setupBody)
+	c.do(200, "POST", "/hosts", fmt.Sprintf(`{"domains": ["a.test"], "backend": {"name": "App", "servers": [{"address": "127.0.0.1", "port": %d}]}}`, upstream(t, "app")))
+	c.do(422, "POST", "/backup", `{"password": "correct horse", "backup_password": "short"}`)
+	c.do(403, "POST", "/backup", `{"password": "wrong", "backup_password": "backup password"}`)
+	backup := c.do(200, "POST", "/backup", `{"password": "correct horse", "backup_password": "backup password"}`)
+
+	upload := func(c *caller, want int, password, token string) string {
+		t.Helper()
+		var body strings.Builder
+		form := multipart.NewWriter(&body)
+		form.WriteField("backup_password", password)
+		file, _ := form.CreateFormFile("file", "hapm.backup")
+		io.WriteString(file, backup)
+		form.Close()
+		return c.do(want, "POST", "/restore", body.String(), "Content-Type", form.FormDataContentType(), "X-Setup-Token", token)
+	}
+	restarts := 0
+	fresh := newServer(t, port, p)
+	fresh.Restart = func() { restarts++ }
+	fc := newCaller(t, fresh)
+	upload(fc, 403, "backup password", "guess")
+	upload(fc, 422, "wrong password", "secret")
+	if restarts != 0 {
+		t.Error("restarted without a restore")
+	}
+	upload(fc, 204, "backup password", "secret")
+	if restarts != 1 {
+		t.Error("did not restart")
+	}
+
+	s.Restart = func() { restarts++ }
+	upload(newCaller(t, s), 401, "backup password", "secret") // set up, so the token is worthless
+	upload(c, 204, "backup password", "")
+	if got := visit(port, "a.test"); got != "app" {
+		t.Errorf("checking a backup changed HAProxy: %s", got)
+	}
+	// The port of the service is taken, so this machine cannot run the backup.
+	c.do(200, "POST", "/services", fmt.Sprintf(`{"name": "S", "port": %d, "backend_id": 1}`, port+2))
+	backup = c.do(200, "POST", "/backup", `{"password": "correct horse", "backup_password": "backup password"}`)
+	c.do(204, "DELETE", "/services/1", "")
+	taken, err := net.Listen("tcp", fmt.Sprintf(":%d", port+2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	if got := upload(c, 422, "backup password", ""); !strings.Contains(got, "HAProxy cannot run this backup here") {
+		t.Errorf("error: %s", got)
 	}
 }
 

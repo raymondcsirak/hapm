@@ -13,7 +13,7 @@
 | Access lists | Allow/deny by IP or CIDR, basic auth |
 | Status | Live state and traffic per host and server, Prometheus endpoint |
 | Advanced field | Extra HAProxy lines per backend, restricted to an allowlist |
-| Administration | Users, audit log, apply history with rollback, backup and restore |
+| Administration | Users, activity log, apply history with rollback, backup and restore |
 | Networking | Host networking first; published ports also work |
 
 ## Not in v1
@@ -76,6 +76,6 @@ UI:
 ### M4: v1.0
 
 - [x] Access lists, redirects, advanced field
-- [ ] Audit log, backup and restore
-- [ ] HAProxy's licence and source link in the image
-- [ ] amd64 and arm64 images, user documentation, tested upgrades
+- [x] Users, activity log, backup and restore
+- [x] HAProxy's licence and source link in the image
+- [x] amd64 and arm64 images, user documentation, tested upgrades

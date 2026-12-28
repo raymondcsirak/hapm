@@ -2,7 +2,7 @@
 
 A self-hosted web UI for HAProxy, in one container. Point a domain at a service, get a certificate, and never open `haproxy.cfg`.
 
-> **Status: early development.** Everything on the [roadmap](docs/roadmap.md) up to user management works, but there is no release yet.
+> **Status: early development.** Everything on the [roadmap](docs/roadmap.md) for version 1 works, but there is no release yet.
 
 ## Try it
 
@@ -22,7 +22,7 @@ For HTTPS, edit the host and choose a new certificate from Let's Encrypt. That n
 
 ![Traffic of the last minutes, in total and per host](docs/images/traffic.png)
 
-Everything the UI does goes through an [API](internal/api/openapi.yaml). If you forget the password, `docker compose exec hapm hapm reset-password` prints a new one.
+The [user guide](docs/guide.md) has the rest. Everything the UI does goes through an [API](internal/api/openapi.yaml). If you forget the password, `docker compose exec hapm hapm reset-password` prints a new one.
 
 ## Why
 
@@ -42,6 +42,7 @@ It is not for fleets managed with Ansible, Puppet or GitOps. HAPM owns its HAPro
 
 | Document | Contents |
 |---|---|
+| [User guide](docs/guide.md) | Installing, hosts, certificates, TCP services, backups, updates |
 | [Scope and roadmap](docs/roadmap.md) | What v1 includes, what it leaves out, and milestones |
 | [Architecture](docs/architecture.md) | Components, apply pipeline, data model, TLS, security |
 | [HAProxy behaviour](docs/haproxy-behaviour.md) | Tested HAProxy facts the design depends on |
@@ -51,4 +52,4 @@ It is not for fleets managed with Ansible, Puppet or GitOps. HAPM owns its HAPro
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). The image also contains HAProxy (GPL-2.0) and other software; the licences are in `/usr/share/licenses` in the image.

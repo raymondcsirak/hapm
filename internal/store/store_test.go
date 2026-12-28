@@ -202,7 +202,7 @@ func TestUsers(t *testing.T) {
 
 func TestResetPassword(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "hapm.db"))
-	if _, _, err := s.ResetPassword(t.Context()); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.ResetPassword(t.Context(), ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("reset without a user: %v", err)
 	}
 	if err := s.CreateFirstUser(t.Context(), "me", "correct horse"); err != nil {
@@ -212,7 +212,7 @@ func TestResetPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, password, err := s.ResetPassword(t.Context())
+	name, password, err := s.ResetPassword(t.Context(), "")
 	if err != nil || name != "me" {
 		t.Fatalf("got %q, %v", name, err)
 	}

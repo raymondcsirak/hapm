@@ -81,6 +81,18 @@ HAPM splits each line into words by HAProxy's own quoting rules, checks them, an
 
 HAProxy hashes the password again for every request, and a page can need a hundred. A bcrypt cost of 5 takes about 2 ms, where the usual 10 or more would block a small machine. The price is that a stolen database is easier to attack, so these should not be passwords that are used elsewhere. The passwords of HAPM's own users are not affected.
 
+### 17. Backups are always encrypted
+
+A backup without the private keys would not bring HTTPS back, and one with them must not lie around readable. So every backup is encrypted with AES-256-GCM and a password that the user chooses, stretched by scrypt. HAPM does not store that password, which means that a backup without it is lost. Scheduled backups would need a stored password, so they are not in v1; copying `/data` while the container is stopped works too.
+
+### 18. All users are equal
+
+Someone who can add a host can already redirect any traffic, so a role below administrator would protect little. Users exist so that the history says who did what, and so that one can be removed. The API refuses to delete your own user, which keeps at least one.
+
+### 19. Releases are built from tags, on both architectures
+
+A `v*` tag runs the tests and pushes the image to GitHub's registry. Each architecture is built and tested on its own machine, because emulation is slow and hides real differences.
+
 ## Open questions
 
 | Question | Recommendation | Needed by |

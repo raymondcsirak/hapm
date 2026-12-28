@@ -2,7 +2,8 @@
 //
 //	hapm init             write a first config if there is none
 //	hapm serve            apply the saved state and serve the admin UI
-//	hapm reset-password   set a random password and print it
+//	hapm reset-password   set a random password and print it; the first user's,
+//	                      or that of the name after it
 package main
 
 import (
@@ -32,11 +33,15 @@ import (
 )
 
 const (
-	database     = "/data/hapm.db"
+	dataDir      = "/data"
+	database     = dataDir + "/hapm.db"
 	masterSocket = "/run/hapm/master.sock"
 	statsSocket  = "/run/hapm/haproxy.sock"
 	acmeSocket   = "/run/hapm/acme.sock"
 )
+
+// version is set by the build.
+var version = "dev"
 
 // machine has the settings that do not come from the database. Domains share
 // the two ports, so they are not configurable.
@@ -54,7 +59,7 @@ func main() {
 
 	p := &apply.Pipeline{Dir: "/data/haproxy", HAProxy: "haproxy", MasterSocket: masterSocket, StatsSocket: statsSocket}
 	var command string
-	if len(os.Args) == 2 {
+	if len(os.Args) == 2 || len(os.Args) == 3 && os.Args[1] == "reset-password" {
 		command = os.Args[1]
 	}
 	var err error
@@ -64,9 +69,9 @@ func main() {
 	case "serve":
 		err = serve(ctx, p)
 	case "reset-password":
-		err = resetPassword(ctx)
+		err = resetPassword(ctx, strings.Join(os.Args[2:], ""))
 	default:
-		err = errors.New("usage: hapm init|serve|reset-password")
+		err = errors.New("usage: hapm init|serve|reset-password [user name]")
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -74,6 +79,11 @@ func main() {
 }
 
 func serve(ctx context.Context, p *apply.Pipeline) error {
+	if done, err := store.FinishRestore(dataDir); err != nil {
+		return fmt.Errorf("cannot finish restoring a backup: %w", err)
+	} else if done {
+		log.Print("backup restored")
+	}
 	db, err := store.Open(ctx, database, machine())
 	if err != nil {
 		return err
@@ -109,7 +119,7 @@ func serve(ctx context.Context, p *apply.Pipeline) error {
 	worker.Go(func() { recorder.Run(ctx) })
 
 	server := &api.Server{Store: db, Pipeline: p, UI: web.Files(), Certificates: certificates,
-		Traffic: recorder, MetricsToken: os.Getenv("HAPM_METRICS_TOKEN")}
+		Traffic: recorder, MetricsToken: os.Getenv("HAPM_METRICS_TOKEN"), Restart: stop, Version: version}
 	if done, err := db.HasUsers(ctx); err != nil {
 		return err
 	} else if !done {
@@ -154,15 +164,15 @@ func serveChallenges(h http.Handler) (stop func(), err error) {
 	return func() { srv.Close() }, nil
 }
 
-func resetPassword(ctx context.Context) error {
+func resetPassword(ctx context.Context, name string) error {
 	db, err := store.Open(ctx, database, machine())
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	username, password, err := db.ResetPassword(ctx)
+	username, password, err := db.ResetPassword(ctx, name)
 	if errors.Is(err, store.ErrNotFound) {
-		return errors.New("there is no user yet; use the setup token from the log")
+		return errors.New("there is no such user; if you have not set up HAPM yet, use the setup token from the log")
 	} else if err != nil {
 		return err
 	}

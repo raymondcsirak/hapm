@@ -212,10 +212,15 @@ func (s *Server) saveDNSCredential(r *http.Request, id int) (any, error) {
 	if err := acme.CheckConfig(in.Provider, in.Config); err != nil {
 		return nil, &store.InvalidError{Err: err}
 	}
+	action := "Update DNS account "
+	if id == 0 {
+		action = "Add DNS account "
+	}
 	id, err := s.Store.SaveDNSCredential(r.Context(), store.DNSCredential{ID: id, Name: in.Name, Provider: in.Provider, Config: in.Config})
 	if err != nil {
 		return nil, err
 	}
+	s.logActivity(r, username(r), action+in.Name)
 	list, err := s.Store.DNSCredentials(r.Context())
 	if err != nil {
 		return nil, err
@@ -233,5 +238,10 @@ func (s *Server) deleteDNSCredential(_ http.ResponseWriter, r *http.Request) (an
 	if err != nil {
 		return nil, err
 	}
-	return nil, s.Store.DeleteDNSCredential(r.Context(), id)
+	name, err := s.Store.DeleteDNSCredential(r.Context(), id)
+	if err != nil {
+		return nil, err
+	}
+	s.logActivity(r, username(r), "Delete DNS account "+name)
+	return nil, nil
 }

@@ -7,11 +7,12 @@ upstream=${UPSTREAM_IMAGE:-traefik/whoami:v1.11}
 id=hapm-test-$$
 
 jar=$(mktemp)
+backup=$(mktemp)
 
 cleanup() {
     status=$?
     [ $status -eq 0 ] || docker logs "$id" 2>&1 | grep -v 'setup token' | tail -40
-    rm -f "$jar"
+    rm -f "$jar" "$backup"
     docker rm -f "$id" "$id-demo" >/dev/null 2>&1 || true
     docker volume rm "$id" >/dev/null 2>&1 || true
     docker network rm "$id" >/dev/null 2>&1 || true
@@ -103,6 +104,26 @@ wait_for x "$admin" 200 healthz
 api GET /me >/dev/null
 api GET /hosts | grep -q demo.localhost || fail "the host is gone"
 echo "ok: hosts, users and sessions survive a new container"
+
+docker exec "$id" sh -c 'cd /usr/share/licenses && grep -q "^HAProxy.*https://" haproxy/SOURCE && [ -s haproxy/gpl.txt ] && [ -s web/react/LICENSE ] && [ -s go/github.com/go-acme/lego/v5/LICENSE ]' ||
+    fail "licences are missing"
+
+# --- Backup, and restore on a new machine ---
+
+api POST /backup '{"password": "correct horse", "backup_password": "backup password"}' >"$backup"
+docker rm -f "$id" >/dev/null
+docker volume rm "$id" >/dev/null
+start
+wait_for x "$admin" 200 healthz
+token=$(docker logs "$id" 2>&1 | sed -n 's/.*setup token: //p' | tail -1)
+curl --fail-with-body -m 30 -H "X-Setup-Token: $token" -F "backup_password=backup password" -F "file=@$backup" \
+    "http://127.0.0.1:$admin/api/v1/restore" || fail "restore"
+wait_for demo.localhost "$http" 200
+wait_for x "$admin" 200 healthz
+api POST /login '{"username": "ci", "password": "correct horse"}' >/dev/null
+api GET /hosts | grep -q demo.localhost || fail "the host is not restored"
+[ -z "$(docker exec "$id" sh -c 'ls -d /data/restore* 2>/dev/null')" ] || fail "restore left files behind"
+echo "ok: a backup restores everything on a new machine"
 
 # --- DNS that never answers ---
 

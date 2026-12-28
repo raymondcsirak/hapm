@@ -18,6 +18,8 @@ export type Redirect = Required<Schemas["Redirect"]>;
 export type Service = Schemas["Service"];
 export type Series = Schemas["Series"];
 export type TrafficData = Awaited<ReturnType<typeof api.traffic>>;
+export type User = Schemas["User"];
+export type Activity = Schemas["Activity"];
 export type Apply = Schemas["Apply"];
 
 export class ApiError extends Error {
@@ -55,6 +57,25 @@ export const api = {
   me: () => unwrap(client.GET("/me")),
   changePassword: (current: string, next: string) =>
     unwrap(client.PUT("/password", { body: { current, new: next } })),
+
+  users: () => unwrap(client.GET("/users")),
+  addUser: (username: string, password: string) => unwrap(client.POST("/users", { body: { username, password } })),
+  deleteUser: (userId: number) => unwrap(client.DELETE("/users/{id}", id(userId))),
+  activity: () => unwrap(client.GET("/activity")),
+  backup: (password: string, backup_password: string) =>
+    unwrap(client.POST("/backup", { body: { password, backup_password }, parseAs: "blob" })),
+  restore: (file: File, backup_password: string, token?: string) => {
+    const form = new FormData();
+    form.set("backup_password", backup_password);
+    form.set("file", file);
+    return unwrap(
+      client.POST("/restore", {
+        params: { header: token === undefined ? {} : { "X-Setup-Token": token } },
+        body: { file: file.name, backup_password },
+        bodySerializer: () => form,
+      }),
+    );
+  },
 
   hosts: () => unwrap(client.GET("/hosts")),
   saveHost: (host: HostInput, hostId?: number) =>

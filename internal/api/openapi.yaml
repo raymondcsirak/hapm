@@ -70,7 +70,16 @@ paths:
     get:
       summary: The current user
       responses:
-        "200": { $ref: "#/components/responses/User" }
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [username, version]
+                properties:
+                  username: { type: string }
+                  version: { type: string, description: Of HAPM }
         default: { $ref: "#/components/responses/Error" }
   /password:
     put:
@@ -365,6 +374,106 @@ paths:
                   services:
                     type: array
                     items: { $ref: "#/components/schemas/IDSeries" }
+        default: { $ref: "#/components/responses/Error" }
+  /users:
+    get:
+      summary: List users. All of them can do everything
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Add a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, maxLength: 100 }
+                password: { type: string, minLength: 10, maxLength: 72 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /users/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    delete:
+      summary: Delete another user and end their sessions
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Error" }
+  /activity:
+    get:
+      summary: The latest logins and other actions, newest first
+      description: Changes to the configuration are in `/applies` instead.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Activity" }
+        default: { $ref: "#/components/responses/Error" }
+  /backup:
+    post:
+      summary: Download everything, encrypted with a password of your choice
+      description: >
+        Contains hosts, certificates with their private keys, accounts, users
+        and the history. Sessions are left out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, backup_password]
+              properties:
+                password: { type: string, description: Of the user who asks }
+                backup_password: { type: string, minLength: 10, description: Needed to restore the backup }
+      responses:
+        "200":
+          description: The backup file
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: "#/components/responses/Error" }
+  /restore:
+    post:
+      summary: Replace everything with a backup
+      description: >
+        HAPM checks the backup and then restarts, which takes a few seconds and
+        logs everyone out. Traffic is not interrupted. Needs a session, or on a
+        new installation the setup token.
+      security: []
+      parameters:
+        - name: X-Setup-Token
+          in: header
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, backup_password]
+              properties:
+                file: { type: string, format: binary }
+                backup_password: { type: string }
+      responses:
+        "204": { description: Accepted }
         default: { $ref: "#/components/responses/Error" }
   /applies:
     get:
@@ -733,6 +842,21 @@ components:
               status: { type: string, enum: [up, down, unresolved, drain, maintenance, unknown] }
               sessions: { type: integer, description: Open now }
               check: { type: string, description: "HAProxy's result of the last health check, such as L4OK or L4CON" }
+    User:
+      type: object
+      required: [id, username]
+      properties:
+        id: { type: integer }
+        username: { type: string }
+    Activity:
+      type: object
+      required: [id, time, username, address, action]
+      properties:
+        id: { type: integer }
+        time: { type: string, format: date-time }
+        username: { type: string, description: Empty for a failed login }
+        address: { type: string, description: Of the client }
+        action: { type: string }
     Apply:
       type: object
       required: [id, time, username, action, error]
