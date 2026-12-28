@@ -36,7 +36,7 @@ export function Services(data: Data) {
                 {access && <span className="quiet">Limited by {access.name}</span>}
                 {backend && backend.name !== service.name && <span className="quiet">{backend.name}</span>}
               </div>
-              {backend && <Servers backend={backend} status={status} />}
+              {backend && <Servers backend={backend} service={service.id} status={status} />}
               <div className="row-actions">
                 <Toggle
                   label={`${service.name} is on`}

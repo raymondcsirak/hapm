@@ -715,6 +715,12 @@ components:
       required: [backend_id, servers]
       properties:
         backend_id: { type: integer }
+        service_id:
+          type: integer
+          description: >
+            Set for an enabled TCP service. It checks the servers by itself, and
+            only whether the port is open. The entry without it has the checks of
+            the backend and all open connections, those of the services included.
         servers:
           type: array
           description: In the order of the backend's servers

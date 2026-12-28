@@ -26,8 +26,10 @@ const statusTitles: Record<ServerStatus["status"], string> = {
 const states: Record<NonNullable<Server["state"]>, string> = { active: "Active", drain: "Drain", maintenance: "Maintenance" };
 
 /** Every server of a backend with its live state. */
-export function Servers({ backend, status, action }: { backend: Backend; status: Data["status"]; action?: (index: number) => ReactNode }) {
-  const live = status.find((s) => s.backend_id === backend.id)?.servers;
+export function Servers({ backend, service, status, action }: { backend: Backend; service?: number; status: Data["status"]; action?: (index: number) => ReactNode }) {
+  const entries = status.filter((s) => s.backend_id === backend.id);
+  // A disabled service has no entry of its own.
+  const live = (entries.find((s) => s.service_id === service) ?? entries[0])?.servers;
   return (
     <ul className="servers">
       {backend.servers.map((server, i) => {

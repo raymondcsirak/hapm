@@ -171,11 +171,21 @@ type Counters struct {
 const Total = "total"
 
 // Traffic returns the counters of every host and TCP service, by the name it
-// has in the config, and those of all hosts together.
-func (p *Pipeline) Traffic(ctx context.Context) (map[string]Counters, error) {
+// has in the config, and those of all hosts together. They start at zero in
+// every worker process.
+func (p *Pipeline) Traffic(ctx context.Context) (worker string, _ map[string]Counters, _ error) {
+	info, err := command(ctx, p.StatsSocket, "show info")
+	if err != nil {
+		return "", nil, err
+	}
+	for line := range strings.Lines(info) {
+		if pid, ok := strings.CutPrefix(line, "Pid: "); ok {
+			worker = strings.TrimSpace(pid)
+		}
+	}
 	rows, err := p.stats(ctx, "3")
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	result := map[string]Counters{}
 	for _, row := range rows {
@@ -190,7 +200,7 @@ func (p *Pipeline) Traffic(ctx context.Context) (map[string]Counters, error) {
 	}
 	out, err := command(ctx, p.StatsSocket, "show table st_hosts")
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	for line := range strings.Lines(out) {
 		row := map[string]string{}
@@ -202,7 +212,7 @@ func (p *Pipeline) Traffic(ctx context.Context) (map[string]Counters, error) {
 			result[key] = Counters{number(row["http_req_cnt"]), number(row["gpc0"]), number(row["bytes_in_cnt"]) + number(row["bytes_out_cnt"])}
 		}
 	}
-	return result, nil
+	return worker, result, nil
 }
 
 // simplify drops details such as the "1/3" in "UP 1/3".

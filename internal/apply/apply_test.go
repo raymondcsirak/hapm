@@ -436,7 +436,7 @@ func TestTCPServices(t *testing.T) {
 		}
 	}
 
-	traffic, err := p.Traffic(t.Context())
+	worker, traffic, err := p.Traffic(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,8 +473,9 @@ func TestTCPServices(t *testing.T) {
 	if code, _ := get(s.HTTPPort, "one.other.test"); code != 503 {
 		t.Errorf("a server that is down gave %d", code)
 	}
-	if traffic, err = p.Traffic(t.Context()); err != nil || traffic["host_1"].Errors != 1 || traffic[Total].Errors != 1 {
-		t.Errorf("errors: %+v, %v", traffic, err)
+	before := worker
+	if worker, traffic, err = p.Traffic(t.Context()); err != nil || worker == before || traffic["host_1"].Errors != 1 || traffic[Total].Errors != 1 {
+		t.Errorf("errors: %+v, %v, worker %s after %s", traffic, err, worker, before)
 	}
 
 	busy := busyPort(t)
