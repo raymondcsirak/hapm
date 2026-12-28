@@ -115,8 +115,8 @@ func (s *Store) State(ctx context.Context) (config.State, error) {
 }
 
 // Change edits the state. The edit is saved only if apply makes HAProxy run it;
-// apply must call commit at the end. The result has the IDs of new objects.
-func (s *Store) Change(ctx context.Context, username, action string, edit func(*config.State) error,
+// apply must call commit at the end. edit returns the action for the history.
+func (s *Store) Change(ctx context.Context, username string, edit func(*config.State) (action string, err error),
 	apply func(ctx context.Context, next config.State, commit func() error) error) error {
 	// Once started, finish or undo the change even if the caller goes away.
 	ctx = context.WithoutCancel(ctx)
@@ -132,13 +132,11 @@ func (s *Store) Change(ctx context.Context, username, action string, edit func(*
 	if err != nil {
 		return err
 	}
-	if err := edit(&state); err != nil {
+	action, err := edit(&state)
+	if err != nil {
 		return err
 	}
 	state.Normalize()
-	if err := assignIDs(tx, &state); err != nil {
-		return err
-	}
 	if err := state.Validate(); err != nil {
 		return &InvalidError{err}
 	}
@@ -159,42 +157,16 @@ func (s *Store) Change(ctx context.Context, username, action string, edit func(*
 	return nil
 }
 
-// assignIDs numbers new objects. IDs of deleted objects are not used again, so
-// a stale client cannot change the wrong one.
-func assignIDs(tx *sql.Tx, state *config.State) error {
-	last := func(table string) (id int, err error) {
-		err = tx.QueryRow("SELECT seq FROM sqlite_sequence WHERE name = ?", table).Scan(&id)
-		if errors.Is(err, sql.ErrNoRows) {
-			err = nil
-		}
-		return id, err
-	}
-	backend, err := last("backends")
-	if err != nil {
-		return err
-	}
-	for i := range state.Backends {
-		if state.Backends[i].ID == 0 {
-			backend++
-			state.Backends[i].ID = backend
-		}
-	}
-	host, err := last("proxy_hosts")
-	if err != nil {
-		return err
-	}
-	for i := range state.Hosts {
-		if state.Hosts[i].ID == 0 {
-			host++
-			state.Hosts[i].ID = host
-		}
-	}
-	return nil
-}
-
 func (s *Store) load(tx *sql.Tx) (config.State, error) {
 	state := config.State{HTTPPort: s.httpPort, Backends: []config.Backend{}, Hosts: []config.ProxyHost{}}
-	err := each(tx, "SELECT id, name, balance FROM backends ORDER BY id", func(rows *sql.Rows) error {
+	err := tx.QueryRow(`SELECT
+		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'backends'), 0),
+		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'proxy_hosts'), 0)`).
+		Scan(&state.NextBackendID, &state.NextHostID)
+	if err != nil {
+		return state, err
+	}
+	err = each(tx, "SELECT id, name, balance FROM backends ORDER BY id", func(rows *sql.Rows) error {
 		var b config.Backend
 		err := rows.Scan(&b.ID, &b.Name, &b.Balance)
 		state.Backends = append(state.Backends, b)

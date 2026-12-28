@@ -72,6 +72,22 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/User" }
         default: { $ref: "#/components/responses/Error" }
+  /password:
+    put:
+      summary: Change the password and end all other sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current, new]
+              properties:
+                current: { type: string }
+                new: { type: string, minLength: 10, maxLength: 72 }
+      responses:
+        "204": { description: Changed }
+        default: { $ref: "#/components/responses/Error" }
 
   /backends:
     get:
@@ -187,7 +203,7 @@ components:
       required: true
       content:
         application/json:
-          schema: { $ref: "#/components/schemas/Host" }
+          schema: { $ref: "#/components/schemas/HostInput" }
   responses:
     Error:
       description: The request failed
@@ -241,15 +257,28 @@ components:
         weight: { type: integer, minimum: 1, maximum: 256, default: 1 }
     Host:
       type: object
-      required: [domains, backend_id]
+      required: [id, enabled, domains, backend_id]
       properties:
-        id: { type: integer, readOnly: true }
+        id: { type: integer }
+        enabled: { type: boolean }
+        domains:
+          type: array
+          items: { type: string }
+        backend_id: { type: integer }
+    HostInput:
+      type: object
+      description: Needs either `backend_id` or `backend`
+      required: [domains]
+      properties:
         enabled: { type: boolean, default: true }
         domains:
           type: array
           minItems: 1
           items: { type: string, examples: [app.example.com, "*.example.com"] }
         backend_id: { type: integer }
+        backend:
+          description: Creates this backend and links to it, in one change
+          $ref: "#/components/schemas/Backend"
     BackendStatus:
       type: object
       required: [backend_id, servers]

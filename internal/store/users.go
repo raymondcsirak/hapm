@@ -83,6 +83,47 @@ func (s *Store) Login(ctx context.Context, username, password string) (string, e
 	})
 }
 
+// ChangePassword also ends all other sessions of the user.
+func (s *Store) ChangePassword(ctx context.Context, username, current, next, token string) error {
+	var id int
+	var hash string
+	if err := s.db.QueryRowContext(ctx, "SELECT id, password_hash FROM users WHERE username = ?", username).Scan(&id, &hash); err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(current)) != nil {
+		return ErrBadLogin
+	}
+	return s.setPassword(ctx, id, next, hashToken(token))
+}
+
+// ResetPassword gives the user a random password and ends all sessions. It is
+// for people who can run commands in the container.
+func (s *Store) ResetPassword(ctx context.Context) (username, password string, err error) {
+	var id int
+	err = s.db.QueryRowContext(ctx, "SELECT id, username FROM users ORDER BY id LIMIT 1").Scan(&id, &username)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", ErrNotFound
+	} else if err != nil {
+		return "", "", err
+	}
+	password = rand.Text()
+	return username, password, s.setPassword(ctx, id, password, []byte{})
+}
+
+func (s *Store) setPassword(ctx context.Context, id int, password string, keepSession []byte) error {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE users SET password_hash = ? WHERE id = ?", string(hash), id); err != nil {
+			return err
+		}
+		_, err := tx.Exec("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", id, keepSession)
+		return err
+	})
+}
+
 // SessionUser returns the user name for a token, or ErrNotFound.
 func (s *Store) SessionUser(ctx context.Context, token string) (string, error) {
 	var username string

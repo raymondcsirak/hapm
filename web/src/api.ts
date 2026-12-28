@@ -1,0 +1,67 @@
+import createClient from "openapi-fetch";
+import type { components, paths } from "./schema";
+
+type Schemas = components["schemas"];
+export type Backend = Required<Schemas["Backend"]>;
+export type Server = Schemas["Server"];
+export type Host = Schemas["Host"];
+export type HostInput = Schemas["HostInput"];
+export type BackendInput = Schemas["Backend"];
+export type BackendStatus = Schemas["BackendStatus"];
+export type ServerStatus = BackendStatus["servers"][number];
+export type Apply = Schemas["Apply"];
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const client = createClient<paths>({ baseUrl: "/api/v1" });
+
+async function unwrap<T>(request: Promise<{ data?: T; error?: { error: string }; response: Response }>): Promise<T> {
+  let result;
+  try {
+    result = await request;
+  } catch {
+    throw new ApiError(0, "HAPM does not answer. Your sites keep running without it.");
+  }
+  if (!result.response.ok) {
+    throw new ApiError(result.response.status, result.error?.error || `The request failed (${result.response.status}).`);
+  }
+  return result.data as T;
+}
+
+const id = (value: number) => ({ params: { path: { id: value } } });
+
+export const api = {
+  setupNeeded: async () => (await unwrap(client.GET("/setup"))).needed,
+  setup: (token: string, username: string, password: string) =>
+    unwrap(client.POST("/setup", { body: { token, username, password } })),
+  login: (username: string, password: string) => unwrap(client.POST("/login", { body: { username, password } })),
+  logout: () => unwrap(client.POST("/logout")),
+  me: () => unwrap(client.GET("/me")),
+  changePassword: (current: string, next: string) =>
+    unwrap(client.PUT("/password", { body: { current, new: next } })),
+
+  hosts: () => unwrap(client.GET("/hosts")),
+  saveHost: (host: HostInput, hostId?: number) =>
+    hostId
+      ? unwrap(client.PUT("/hosts/{id}", { ...id(hostId), body: host }))
+      : unwrap(client.POST("/hosts", { body: host })),
+  deleteHost: (hostId: number) => unwrap(client.DELETE("/hosts/{id}", id(hostId))),
+
+  backends: () => unwrap(client.GET("/backends")) as Promise<Backend[]>,
+  saveBackend: (backend: BackendInput, backendId?: number) =>
+    backendId
+      ? unwrap(client.PUT("/backends/{id}", { ...id(backendId), body: backend }))
+      : unwrap(client.POST("/backends", { body: backend })),
+  deleteBackend: (backendId: number) => unwrap(client.DELETE("/backends/{id}", id(backendId))),
+
+  status: () => unwrap(client.GET("/status")),
+  applies: () => unwrap(client.GET("/applies")),
+  rollback: (applyId: number) => unwrap(client.POST("/applies/{id}/rollback", id(applyId))),
+};

@@ -1,1 +1,6 @@
 /data/
+/web/node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+/web/src/schema.d.ts
+/web/test-results/

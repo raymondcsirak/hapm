@@ -18,6 +18,27 @@ type State struct {
 	HTTPPort int         `json:"-"`
 	Backends []Backend   `json:"backends"`
 	Hosts    []ProxyHost `json:"hosts"`
+
+	// The next IDs that were never used, so a stale client cannot change the
+	// wrong object.
+	NextBackendID int `json:"-"`
+	NextHostID    int `json:"-"`
+}
+
+// AddBackend gives the backend a new ID, which it returns.
+func (s *State) AddBackend(b Backend) int {
+	b.ID = s.NextBackendID
+	s.NextBackendID++
+	s.Backends = append(s.Backends, b)
+	return b.ID
+}
+
+// AddHost gives the host a new ID, which it returns.
+func (s *State) AddHost(h ProxyHost) int {
+	h.ID = s.NextHostID
+	s.NextHostID++
+	s.Hosts = append(s.Hosts, h)
+	return h.ID
 }
 
 // Backend is a named group of servers. Any number of hosts can link to it.

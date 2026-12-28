@@ -50,7 +50,7 @@ It fits a proxy best: any port can be opened without touching the container, and
 
 ### 10. Backends are separate from hosts
 
-Hosts link to a backend instead of each having its own servers. One set of servers can then serve several domains and, later, TCP services, and is changed in one place. Nginx Proxy Manager has a single form for both, so the UI should be able to create them together.
+Hosts link to a backend instead of each having its own servers. One set of servers can then serve several domains and, later, TCP services, and is changed in one place. Nginx Proxy Manager has a single form for both, so the host form can create both together.
 
 ### 11. SQLite through a pure Go driver
 

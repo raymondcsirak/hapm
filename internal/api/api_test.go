@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/raymondcsirak/hapm/internal/apply"
@@ -71,7 +72,8 @@ func newServer(t *testing.T, httpPort int, p *apply.Pipeline) *Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return &Server{Store: db, Pipeline: p, SetupToken: "secret"}
+	return &Server{Store: db, Pipeline: p, SetupToken: "secret",
+		UI: fstest.MapFS{"index.html": {Data: []byte("the UI")}}}
 }
 
 func TestSetupAndLogin(t *testing.T) {
@@ -84,6 +86,10 @@ func TestSetupAndLogin(t *testing.T) {
 	c.do(401, "GET", "/me", "")
 	c.do(200, "POST", "/setup", setupBody)
 	c.do(200, "GET", "/me", "")
+	c.do(403, "PUT", "/password", `{"current": "wrong", "new": "battery staple"}`)
+	c.do(422, "PUT", "/password", `{"current": "correct horse", "new": "short"}`)
+	c.do(204, "PUT", "/password", `{"current": "correct horse", "new": "battery staple"}`)
+	c.do(204, "PUT", "/password", `{"current": "battery staple", "new": "correct horse"}`)
 	c.do(409, "POST", "/setup", setupBody)
 	if got := c.do(200, "GET", "/setup", ""); !strings.Contains(got, "false") {
 		t.Errorf("setup still needed: %s", got)
@@ -225,6 +231,11 @@ func TestHostsAndBackends(t *testing.T) {
 	// Refused changes have no effect.
 	c.do(422, "POST", "/hosts", `{"domains": ["one.test"], "backend_id": 1}`)
 	c.do(422, "POST", "/hosts", `{"domains": ["three.test"], "backend_id": 9}`)
+	c.do(422, "POST", "/hosts", `{"domains": ["three.test"]}`)
+	c.do(422, "POST", "/hosts", `{"domains": ["one.test"], "backend": `+backend("Orphan", blue)+`}`)
+	if got := c.do(200, "GET", "/backends", ""); strings.Contains(got, "Orphan") {
+		t.Errorf("a refused host left its backend behind: %s", got)
+	}
 	c.do(422, "PUT", "/backends/1", `{"name": "App", "balance": "magic", "servers": [{"address": "a", "port": 1}]}`)
 	c.do(400, "POST", "/hosts", `{"domains": ["three.test"], "backend": 1}`)
 	c.do(404, "PUT", "/hosts/9", `{"domains": ["three.test"], "backend_id": 1}`)
@@ -232,6 +243,12 @@ func TestHostsAndBackends(t *testing.T) {
 		t.Errorf("the error does not say who uses the backend: %s", got)
 	}
 	serves("one.test", "green")
+
+	// A host with its own new backend, in one step.
+	c.do(200, "POST", "/hosts", `{"domains": ["three.test"], "backend": `+backend("Own", blue)+`}`)
+	serves("three.test", "blue")
+	c.do(204, "DELETE", "/hosts/3", "")
+	c.do(204, "DELETE", "/backends/2", "")
 
 	c.do(200, "PUT", "/hosts/1", `{"domains": ["one.test"], "backend_id": 1, "enabled": false}`)
 	serves("one.test", "Not found\n")
@@ -242,6 +259,9 @@ func TestHostsAndBackends(t *testing.T) {
 		t.Errorf("left over: %s", got)
 	}
 
+	if got := c.do(200, "GET", "/applies", ""); !strings.Contains(got, `"action":"Delete host two.test, *.two.test"`) {
+		t.Errorf("the history does not name the deleted host: %s", got)
+	}
 	// Change 3 created the second host, when the backend was still blue.
 	c.do(404, "POST", "/applies/99/rollback", "")
 	c.do(204, "POST", "/applies/3/rollback", "")

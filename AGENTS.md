@@ -10,6 +10,9 @@ go test -p 1 ./...                         # pipeline and API tests skip without
 go test ./internal/config -update          # rewrite golden files, then review the diff
 docker build --target test .               # pipeline and API tests on the shipped HAProxy
 docker build -t hapm . && test/container.sh hapm
+npm ci --prefix web && npm run check --prefix web
+npm run dev --prefix web                   # UI with live reload, on the API at 127.0.0.1:81
+test/ui.sh hapm                            # UI tests in Chrome, on a built image
 ```
 
 ## Layout
@@ -19,6 +22,7 @@ docker build -t hapm . && test/container.sh hapm
 - `internal/apply`: the apply pipeline and live server state
 - `internal/store`: SQLite: proxy state, history, users, sessions
 - `internal/api`: the JSON API; keep `openapi.yaml` in step with it
+- `web`: the React UI; its API types come from `openapi.yaml`
 - `rootfs`: s6-overlay services
 
 ## Invariants

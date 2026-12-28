@@ -123,7 +123,7 @@ On a Docker network, servers can be container names. HAProxy starts even if a na
 
 [schema.sql](../internal/store/schema.sql) has the part that exists. The other fields and tables arrive with their milestones.
 
-**Hosts and backends are separate.** A host is a frontend: it links domains to one backend. Several hosts, and later TCP services, can link to the same backend, and a backend in use cannot be deleted.
+**Hosts and backends are separate.** A host is a frontend: it links domains to one backend. Several hosts, and later TCP services, can link to the same backend, and a backend in use cannot be deleted. A host can also be saved with a new backend in one change, so the simple case stays one form.
 
 **A host without a certificate is plain HTTP.** From M2, the certificate is a choice per host.
 
@@ -149,7 +149,7 @@ REST and JSON under `/api/v1`, described in [openapi.yaml](../internal/api/opena
 
 The admin UI controls all inbound traffic and holds private keys, so treat it as sensitive.
 
-- **No default password.** First run prints a one-time setup token to the container log.
+- **No default password.** First run prints a one-time setup token to the container log. `hapm reset-password` in the container replaces a forgotten password.
 - **Sessions** use HttpOnly, SameSite cookies, last 30 days, and are stored as hashes. Logins are limited to five per minute and address. Requests from other sites are refused.
 - **The admin port speaks plain HTTP**, so use it on a trusted network or through an SSH tunnel or VPN.
 - **DNS credentials** are encrypted with `/data/secret.key`. This protects a leaked database, not a leaked `/data` volume. Backups should warn about that.

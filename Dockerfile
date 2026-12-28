@@ -1,5 +1,14 @@
 ARG HAPROXY_IMAGE=haproxy:3.4-alpine
 ARG GO_IMAGE=golang:1.27-alpine
+ARG NODE_IMAGE=node:24-alpine
+
+FROM ${NODE_IMAGE} AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY internal/api/openapi.yaml /src/internal/api/
+COPY web ./
+RUN npm run build
 
 FROM ${GO_IMAGE} AS build
 WORKDIR /src
@@ -7,6 +16,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd cmd
 COPY internal internal
+COPY web/web.go web/
+COPY --from=web /src/web/dist web/dist
 ENV CGO_ENABLED=0
 RUN go build -trimpath -ldflags="-s -w" -o /out/hapm ./cmd/hapm
 RUN go test -c -o /out/apply.test ./internal/apply && go test -c -o /out/api.test ./internal/api

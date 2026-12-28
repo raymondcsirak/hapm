@@ -29,3 +29,11 @@ jobs:
         run: docker build -t hapm:ci .
       - name: Container tests
         run: test/container.sh hapm:ci
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: UI tests in Chrome
+        run: |
+          npm ci --prefix web
+          npm run check --prefix web
+          test/ui.sh hapm:ci
