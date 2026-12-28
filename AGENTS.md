@@ -6,9 +6,9 @@ HAPM is a single-container web UI that generates and runs an HAProxy config. Rea
 
 ```sh
 gofmt -l . && go vet ./...
-go test ./...                              # pipeline tests skip without haproxy
+go test -p 1 ./...                         # pipeline and API tests skip without haproxy
 go test ./internal/config -update          # rewrite golden files, then review the diff
-docker build --target test .               # pipeline tests on the shipped HAProxy
+docker build --target test .               # pipeline and API tests on the shipped HAProxy
 docker build -t hapm . && test/container.sh hapm
 ```
 
@@ -16,7 +16,9 @@ docker build -t hapm . && test/container.sh hapm
 
 - `cmd/hapm`: the binary (`init`, `serve`)
 - `internal/config`: state, validation, renderer and its template
-- `internal/apply`: the apply pipeline
+- `internal/apply`: the apply pipeline and live server state
+- `internal/store`: SQLite: proxy state, history, users, sessions
+- `internal/api`: the JSON API; keep `openapi.yaml` in step with it
 - `rootfs`: s6-overlay services
 
 ## Invariants

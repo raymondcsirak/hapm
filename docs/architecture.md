@@ -18,7 +18,7 @@ One image holds two long-running processes. Traffic never passes through the app
 
 - **s6-overlay** supervises both processes, so either can restart without the other.
 - **haproxy** runs in master-worker mode and reads `/data/haproxy/current/haproxy.cfg`.
-- **hapm** is a single Go binary that serves the API and the UI. It also answers HTTP-01 challenges on `127.0.0.1:9100`.
+- **hapm** is a single Go binary that serves the API and the UI. It will also answer HTTP-01 challenges, on a Unix socket. With host networking, an internal TCP port could clash with another service.
 - Both run as the `haproxy` user. Only s6 and the start-up script, which fixes ownership of `/data`, run as root.
 - Sockets live in `/run/hapm`, are mode `600`, and are never published.
 
@@ -28,13 +28,30 @@ One image holds two long-running processes. Traffic never passes through the app
 2. HAProxy starts from `current`. It does not wait for the app.
 3. The app starts, renders the database state and applies it if it differs from `current`.
 
+## Networking
+
+HAPM is meant to run with **host networking** (`network_mode: host`). New TCP services then need no change to the container, and HAProxy sees the real client addresses. Published ports on a Docker network work too.
+
+| | Host networking | Published ports |
+|---|---|---|
+| New TCP port | Works at once | Needs a change to the container |
+| Address of another container | A port it publishes, such as `127.0.0.1:8080` | Its name, on a shared network |
+| Admin port | `HAPM_ADMIN_ADDR` decides who can reach it | The published address decides |
+| Host firewall | Applies, so open port 80 | Docker's own rules bypass most firewalls |
+
+- **Low ports:** both programs run as non-root, and the host does not let such users open ports below 1024. The binaries therefore carry the `cap_net_bind_service` file capability. If you drop capabilities, keep `NET_BIND_SERVICE`, or they will not start. `no-new-privileges` disables file capabilities, so it only works with published ports.
+- **Container names** do not resolve with host networking. The status then shows the server as `unresolved`.
+- **`HAPM_ADMIN_ADDR`** is the address of the admin port, `:81` by default. The compose file sets `127.0.0.1:81`.
+
 ## Files
+
+`/data` is the only volume and holds everything that must survive. Replacing the container keeps hosts, users, sessions and history. Database upgrades run at start, and an older HAPM refuses a database that a newer one has changed.
 
 ```
 /data
 ├── hapm.db                  SQLite, source of truth
-├── secret.key               encrypts stored credentials
-├── certs/<id>.pem           chain + key, mode 600, stable path across renewals
+├── secret.key               encrypts stored credentials (M2)
+├── certs/<id>.pem           chain + key, mode 600, stable path across renewals (M2)
 └── haproxy
     ├── current -> generations/42
     └── generations/42
@@ -60,7 +77,7 @@ Every config change takes this path, one at a time behind a mutex.
 | 6. Reload | Send `reload` to the master socket and read `Success=` | Repoint `current` to the previous generation, roll back |
 | 7. Commit | Commit the transaction, record history and audit entry | Repoint, reload the previous generation |
 
-Step 4 is there because `haproxy -c` does not notice a busy port, and a reload that fails on a busy port refuses all new connections for about two seconds. See [HAProxy behaviour](haproxy-behaviour.md). It also misses maps that point to missing backends. The renderer creates both from the same host, and a test checks that. A small race remains if another process takes the port between steps 4 and 6.
+Step 4 is there because `haproxy -c` does not notice a busy port, and a reload that fails on a busy port refuses all new connections for about two seconds. See [HAProxy behaviour](haproxy-behaviour.md). It also misses maps that point to missing backends. Validation refuses a host whose backend does not exist, and a test checks the rendered map. A small race remains if another process takes the port between steps 4 and 6.
 
 If the app crashes between steps 6 and 7, HAProxy runs a config the database does not have. The startup comparison corrects that by reapplying the database state.
 
@@ -85,37 +102,57 @@ Lookup order for HTTP is exact domain, then a one-level wildcard, then the defau
 
 HTTP-01 challenges are intercepted only for domains whose certificates HAPM manages. Other hosts receive theirs, so an upstream can run its own ACME client.
 
-Upstreams can be container names. HAProxy starts even if a name does not resolve, looks it up again later, and keeps the last known address when a lookup fails.
+On a Docker network, servers can be container names. HAProxy starts even if a name does not resolve, looks it up again later, and keeps the last known address when a lookup fails.
 
 ## Data model
 
 | Table | Key fields |
 |---|---|
-| `proxy_hosts` | enabled, balance, health check, sticky, force_https, hsts, certificate, access list, advanced |
-| `domains` | name (unique across all hosts), wildcard, owner |
-| `upstreams` | owner, address, port, tls, tls_verify, weight, admin_state |
-| `tcp_services` | mode (`port` or `sni`), listen_port, proxy_protocol |
+| `proxy_hosts` | enabled, backend, certificate (optional), force_https, hsts, access list, advanced |
+| `domains` | name (unique across all hosts), host |
+| `backends` | name, balance, health check, sticky |
+| `servers` | backend, position, address, port, weight, tls, tls_verify, admin_state |
+| `tcp_services` | backend, mode (`port` or `sni`), listen_port, proxy_protocol |
 | `redirects` | target, status code, keep_path |
 | `certificates` | source (`acme` or `custom`), challenge, dns_credential, expires_at, last_error |
 | `dns_credentials` | provider, encrypted values |
 | `access_lists`, `access_rules` | allow/deny CIDRs, basic auth users |
 | `users`, `sessions` | password hash, role |
-| `applies` | number, result, output, config snapshot, user, time |
+| `applies` | action, error, state snapshot, user, time |
 | `audit_log` | user, action, object, time |
+
+[schema.sql](../internal/store/schema.sql) has the part that exists. The other fields and tables arrive with their milestones.
+
+**Hosts and backends are separate.** A host is a frontend: it links domains to one backend. Several hosts, and later TCP services, can link to the same backend, and a backend in use cannot be deleted.
+
+**A host without a certificate is plain HTTP.** From M2, the certificate is a choice per host.
 
 `domains` is a separate table so the database itself prevents two hosts from claiming the same name.
 
+### Load balancing types
+
+| Type | Picks | Good for |
+|---|---|---|
+| `roundrobin` (default) | Each server in turn | Most services |
+| `leastconn` | The server with the fewest connections | Long connections: WebSockets, databases |
+| `random` | The less busy of two random servers | Many servers |
+| `source` | By client address | Apps that keep sessions in memory |
+| `uri` | By URL path | Caches |
+
+All of them respect server weights. `source` and `uri` use consistent hashing, so losing a server moves only the clients or URLs it had. HAProxy's `first` is left out because it needs a connection limit per server.
+
 ## API
 
-REST and JSON under `/api/v1`, with an OpenAPI spec that also generates the UI's client. The UI uses only this API. Writes go through the apply pipeline synchronously and return either the new state or the reason it was rejected.
+REST and JSON under `/api/v1`, described in [openapi.yaml](../internal/api/openapi.yaml), which will also generate the UI's client. The UI uses only this API. Writes go through the apply pipeline synchronously and return either the new state or the reason it was rejected.
 
 ## Security
 
 The admin UI controls all inbound traffic and holds private keys, so treat it as sensitive.
 
 - **No default password.** First run prints a one-time setup token to the container log.
-- **Sessions** use HttpOnly, SameSite cookies. Logins are rate limited.
+- **Sessions** use HttpOnly, SameSite cookies, last 30 days, and are stored as hashes. Logins are limited to five per minute and address. Requests from other sites are refused.
+- **The admin port speaks plain HTTP**, so use it on a trusted network or through an SSH tunnel or VPN.
 - **DNS credentials** are encrypted with `/data/secret.key`. This protects a leaked database, not a leaked `/data` volume. Backups should warn about that.
 - **Forwarded headers** from clients are dropped unless the client is in the trusted proxies list.
 - **The advanced field** is limited to administrators and to an allowlist of directives. The check must use HAProxy's quoting rules, because a quoted section keyword passes a simple text filter and `haproxy -c`.
-- **Port 81** should not be exposed to the internet. The docs and the example compose file bind it to a private address.
+- **Port 81** should not be exposed to the internet. The example compose file binds it to `127.0.0.1`.

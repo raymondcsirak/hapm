@@ -1,0 +1,256 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/raymondcsirak/hapm/internal/apply"
+	"github.com/raymondcsirak/hapm/internal/config"
+	"github.com/raymondcsirak/hapm/internal/store"
+)
+
+// caller sends requests as one browser.
+type caller struct {
+	t    *testing.T
+	url  string
+	http *http.Client
+}
+
+func newCaller(t *testing.T, s *Server) *caller {
+	t.Helper()
+	srv := httptest.NewServer(s.Handler())
+	t.Cleanup(srv.Close)
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &caller{t, srv.URL + "/api/v1", &http.Client{Jar: jar, Timeout: 30 * time.Second}}
+}
+
+func (c *caller) do(want int, method, path, body string, headers ...string) string {
+	c.t.Helper()
+	req, err := http.NewRequest(method, c.url+path, strings.NewReader(body))
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	for i := 0; i < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	out, _ := io.ReadAll(res.Body)
+	if res.StatusCode != want {
+		c.t.Errorf("%s %s: got %d %s, want %d", method, path, res.StatusCode, out, want)
+	}
+	return string(out)
+}
+
+const (
+	setupBody = `{"token": "secret", "username": "me", "password": "correct horse"}`
+	loginBody = `{"username": "me", "password": "correct horse"}`
+)
+
+func newServer(t *testing.T, httpPort int, p *apply.Pipeline) *Server {
+	t.Helper()
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "hapm.db"), httpPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return &Server{Store: db, Pipeline: p, SetupToken: "secret"}
+}
+
+func TestSetupAndLogin(t *testing.T) {
+	c := newCaller(t, newServer(t, 80, nil))
+	if got := c.do(200, "GET", "/setup", ""); !strings.Contains(got, "true") {
+		t.Errorf("setup not needed: %s", got)
+	}
+	c.do(403, "POST", "/setup", strings.Replace(setupBody, "secret", "guess", 1))
+	c.do(422, "POST", "/setup", strings.Replace(setupBody, "correct horse", "short", 1))
+	c.do(401, "GET", "/me", "")
+	c.do(200, "POST", "/setup", setupBody)
+	c.do(200, "GET", "/me", "")
+	c.do(409, "POST", "/setup", setupBody)
+	if got := c.do(200, "GET", "/setup", ""); !strings.Contains(got, "false") {
+		t.Errorf("setup still needed: %s", got)
+	}
+	c.do(403, "POST", "/logout", "", "Sec-Fetch-Site", "cross-site")
+	c.do(204, "POST", "/logout", "")
+	c.do(401, "GET", "/me", "")
+
+	c.do(200, "POST", "/login", loginBody)
+	for range loginAttempts {
+		c.do(401, "POST", "/login", `{"username": "me", "password": "wrong"}`)
+	}
+	c.do(429, "POST", "/login", loginBody)
+}
+
+func TestEveryRouteNeedsLoginAndIsDocumented(t *testing.T) {
+	s := newServer(t, 80, nil)
+	c := newCaller(t, s)
+	documented := 0
+	for line := range strings.Lines(string(spec)) {
+		for _, method := range []string{"get", "post", "put", "delete"} {
+			if line == "    "+method+":\n" {
+				documented++
+			}
+		}
+	}
+	if documented != len(s.routes()) {
+		t.Errorf("openapi.yaml has %d operations, the server has %d", documented, len(s.routes()))
+	}
+	for _, rt := range s.routes() {
+		method, path, _ := strings.Cut(rt.pattern, " ")
+		_, rest, found := strings.Cut(string(spec), "\n  "+path+":\n")
+		if next := strings.Index(rest, "\n  /"); next >= 0 {
+			rest = rest[:next]
+		}
+		if !found || !strings.Contains(rest, "    "+strings.ToLower(method)+":\n") {
+			t.Errorf("%s is not in openapi.yaml", rt.pattern)
+		}
+		if !rt.public {
+			c.do(401, method, strings.ReplaceAll(path, "{id}", "1"), "{}")
+		}
+	}
+}
+
+// startHAProxy runs a real HAProxy. Like the pipeline tests, it needs
+// /run/hapm, so it cannot run at the same time as they do.
+func startHAProxy(t *testing.T) (*apply.Pipeline, int) {
+	t.Helper()
+	bin, err := exec.LookPath("haproxy")
+	if err != nil {
+		if os.Getenv("HAPM_REQUIRE_HAPROXY") != "" {
+			t.Fatal(err)
+		}
+		t.Skip("haproxy is not installed")
+	}
+	if err := os.MkdirAll("/run/hapm", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp4", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	dir := t.TempDir()
+	p := &apply.Pipeline{Dir: dir, HAProxy: bin, MasterSocket: filepath.Join(dir, "m.sock"), StatsSocket: "/run/hapm/haproxy.sock"}
+	if err := p.Init(t.Context(), config.State{HTTPPort: port}); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bin, "-W", "-S", p.MasterSocket, "-f", filepath.Join(dir, "current", "haproxy.cfg"))
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cmd.Process.Signal(os.Interrupt)
+		cmd.Wait()
+	})
+	for range 100 {
+		if visit(port, "x") == "Not found\n" {
+			return p, port
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("haproxy did not start")
+	return nil, 0
+}
+
+func visit(port int, host string) string {
+	req, _ := http.NewRequest("GET", fmt.Sprintf("http://127.0.0.1:%d/", port), nil)
+	req.Host, req.Close = host, true
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err.Error()
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	return string(body)
+}
+
+func upstream(t *testing.T, body string) int {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, body) }))
+	t.Cleanup(srv.Close)
+	return srv.Listener.Addr().(*net.TCPAddr).Port
+}
+
+func TestHostsAndBackends(t *testing.T) {
+	p, port := startHAProxy(t)
+	c := newCaller(t, newServer(t, port, p))
+	c.do(200, "POST", "/setup", setupBody)
+	serves := func(host, want string) {
+		t.Helper()
+		if got := visit(port, host); got != want {
+			t.Errorf("%s: got %q, want %q", host, got, want)
+		}
+	}
+	blue, green := upstream(t, "blue"), upstream(t, "green")
+	backend := func(name string, port int) string {
+		return fmt.Sprintf(`{"name": %q, "servers": [{"address": "127.0.0.1", "port": %d}]}`, name, port)
+	}
+
+	var created config.Backend
+	if err := json.Unmarshal([]byte(c.do(200, "POST", "/backends", backend("App", blue))), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.ID != 1 || created.Balance != "roundrobin" || created.Servers[0].Weight != 1 {
+		t.Errorf("created %+v", created)
+	}
+	// Two frontends linked to one backend.
+	c.do(200, "POST", "/hosts", `{"domains": ["One.test"], "backend_id": 1}`)
+	c.do(200, "POST", "/hosts", `{"domains": ["two.test", "*.two.test"], "backend_id": 1}`)
+	for _, host := range []string{"one.test", "two.test", "x.two.test"} {
+		serves(host, "blue")
+	}
+	c.do(200, "PUT", "/backends/1", backend("App", green))
+	serves("one.test", "green")
+	serves("two.test", "green")
+
+	// Refused changes have no effect.
+	c.do(422, "POST", "/hosts", `{"domains": ["one.test"], "backend_id": 1}`)
+	c.do(422, "POST", "/hosts", `{"domains": ["three.test"], "backend_id": 9}`)
+	c.do(422, "PUT", "/backends/1", `{"name": "App", "balance": "magic", "servers": [{"address": "a", "port": 1}]}`)
+	c.do(400, "POST", "/hosts", `{"domains": ["three.test"], "backend": 1}`)
+	c.do(404, "PUT", "/hosts/9", `{"domains": ["three.test"], "backend_id": 1}`)
+	if got := c.do(409, "DELETE", "/backends/1", ""); !strings.Contains(got, "one.test") {
+		t.Errorf("the error does not say who uses the backend: %s", got)
+	}
+	serves("one.test", "green")
+
+	c.do(200, "PUT", "/hosts/1", `{"domains": ["one.test"], "backend_id": 1, "enabled": false}`)
+	serves("one.test", "Not found\n")
+	c.do(204, "DELETE", "/hosts/1", "")
+	c.do(204, "DELETE", "/hosts/2", "")
+	c.do(204, "DELETE", "/backends/1", "")
+	if got := c.do(200, "GET", "/hosts", "") + c.do(200, "GET", "/backends", ""); got != "[]\n[]\n" {
+		t.Errorf("left over: %s", got)
+	}
+
+	// Change 3 created the second host, when the backend was still blue.
+	c.do(404, "POST", "/applies/99/rollback", "")
+	c.do(204, "POST", "/applies/3/rollback", "")
+	serves("one.test", "blue")
+	serves("x.two.test", "blue")
+	if got := c.do(200, "GET", "/applies", ""); !strings.Contains(got, `"action":"Roll back to change 3","error":""`) {
+		t.Errorf("rollback is not in the history: %s", got)
+	}
+	if got := c.do(200, "GET", "/status", ""); !strings.Contains(got, `"backend_id":1,"servers":[{"address":"127.0.0.1"`) {
+		t.Errorf("status: %s", got)
+	}
+}

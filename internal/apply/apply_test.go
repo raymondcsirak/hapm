@@ -89,17 +89,18 @@ func busyPort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-func upstream(t *testing.T, body string) config.Upstream {
+func upstream(t *testing.T, body string) config.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, body, " ", r.Header.Values("X-Forwarded-For"))
 	}))
 	t.Cleanup(srv.Close)
-	return config.Upstream{Address: "127.0.0.1", Port: srv.Listener.Addr().(*net.TCPAddr).Port}
+	return config.Server{Address: "127.0.0.1", Port: srv.Listener.Addr().(*net.TCPAddr).Port, Weight: 1}
 }
 
-func withHost(s config.State, u ...config.Upstream) config.State {
-	s.Hosts = []config.ProxyHost{{ID: 1, Domains: []string{domain}, Upstreams: u}}
+func withHost(s config.State, u ...config.Server) config.State {
+	s.Backends = []config.Backend{{ID: 1, Name: "app", Balance: "roundrobin", Servers: u}}
+	s.Hosts = []config.ProxyHost{{ID: 1, Enabled: true, Domains: []string{domain}, BackendID: 1}}
 	return s
 }
 
@@ -315,9 +316,40 @@ func TestRestartFinishesInterruptedApply(t *testing.T) {
 
 func TestUnresolvableUpstreamIsAccepted(t *testing.T) {
 	p, s := start(t)
-	bad := config.Upstream{Address: "no-such-name.invalid", Port: 80}
+	bad := config.Server{Address: "no-such-name.invalid", Port: 80, Weight: 1}
 	if err := p.Apply(t.Context(), withHost(s, bad, upstream(t, "good")), saved); err != nil {
 		t.Fatal(err)
+	}
+	wantBody(t, s.HTTPPort, "good")
+}
+
+func TestEveryBalanceTypeServesAndReportsHealth(t *testing.T) {
+	p, s := start(t)
+	p.StatsSocket = "/run/hapm/haproxy.sock"
+	down := config.Server{Address: "127.0.0.1", Port: freePort(t), Weight: 1}
+	unresolved := config.Server{Address: "no-such-name.invalid", Port: 80, Weight: 1}
+	good := upstream(t, "good")
+	good.Weight = 5
+	for _, balance := range config.Balances {
+		next := withHost(s, down, unresolved, good)
+		next.Backends[0].Balance = balance
+		if err := p.Apply(t.Context(), next, saved); err != nil {
+			t.Fatalf("%s: %v", balance, err)
+		}
+	}
+	var got map[string]ServerStatus
+	for range 100 {
+		var err error
+		if got, err = p.Status(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got["be_1/s1"].Status == "down" && got["be_1/s3"].Status == "up" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if got["be_1/s1"].Status != "down" || got["be_1/s2"].Status != "unresolved" || got["be_1/s3"].Status != "up" {
+		t.Errorf("got %v, want s1 down, s2 unresolved, s3 up", got)
 	}
 	wantBody(t, s.HTTPPort, "good")
 }

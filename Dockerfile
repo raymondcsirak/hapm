@@ -3,19 +3,20 @@ ARG GO_IMAGE=golang:1.27-alpine
 
 FROM ${GO_IMAGE} AS build
 WORKDIR /src
-COPY go.mod ./
+COPY go.mod go.sum ./
+RUN go mod download
 COPY cmd cmd
 COPY internal internal
 ENV CGO_ENABLED=0
 RUN go build -trimpath -ldflags="-s -w" -o /out/hapm ./cmd/hapm
-RUN go test -c -o /out/apply.test ./internal/apply
+RUN go test -c -o /out/apply.test ./internal/apply && go test -c -o /out/api.test ./internal/api
 
-# Runs the pipeline tests against the HAProxy that ships in the image.
+# Runs the pipeline and API tests against the HAProxy that ships in the image.
 FROM ${HAPROXY_IMAGE} AS test
 USER root
-COPY --from=build /out/apply.test /apply.test
+COPY --from=build /out/apply.test /out/api.test /
 ENV HAPM_REQUIRE_HAPROXY=1
-RUN /apply.test -test.v
+RUN /apply.test -test.v && /api.test -test.v
 
 FROM ${HAPROXY_IMAGE}
 ARG S6_VERSION=3.2.3.2
@@ -39,6 +40,11 @@ RUN set -e; \
     rm s6-overlay*
 COPY rootfs /
 COPY --from=build /out/hapm /usr/local/bin/hapm
+# Both run as non-root. Docker opens low ports for everyone on its own networks,
+# but not on the host's.
+RUN apk add --no-cache --virtual .setcap libcap \
+    && setcap cap_net_bind_service=+ep /usr/local/sbin/haproxy cap_net_bind_service=+ep /usr/local/bin/hapm \
+    && apk del .setcap
 
 # Stop the container if the first config cannot be written.
 ENV S6_BEHAVIOUR_IF_STAGE2_FAILS=2

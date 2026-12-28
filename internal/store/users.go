@@ -1,0 +1,108 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"sync"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+// SessionLifetime is how long a login lasts.
+const SessionLifetime = 30 * 24 * time.Hour
+
+var (
+	// ErrBadLogin does not say whether the user name or the password is wrong.
+	ErrBadLogin = errors.New("wrong user name or password")
+	// ErrSetupDone means that a user already exists.
+	ErrSetupDone = errors.New("setup is already complete")
+)
+
+// HasUsers reports whether first-run setup is complete.
+func (s *Store) HasUsers(ctx context.Context) (bool, error) {
+	var found bool
+	err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM users)").Scan(&found)
+	return found, err
+}
+
+// CreateFirstUser fails with ErrSetupDone if any user exists.
+func (s *Store) CreateFirstUser(ctx context.Context, username, password string) error {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec("INSERT INTO users (username, password_hash) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM users)", username, string(hash))
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return ErrSetupDone
+		}
+		return nil
+	})
+}
+
+// Compared when the user does not exist, so both cases take the same time.
+var dummyHash = sync.OnceValue(func() []byte {
+	hash, err := bcrypt.GenerateFromPassword([]byte("dummy"), bcrypt.DefaultCost)
+	if err != nil {
+		panic(err)
+	}
+	return hash
+})
+
+// Login checks the password and returns a new session token.
+func (s *Store) Login(ctx context.Context, username, password string) (string, error) {
+	var id int
+	var hash string
+	err := s.db.QueryRowContext(ctx, "SELECT id, password_hash FROM users WHERE username = ?", username).Scan(&id, &hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		bcrypt.CompareHashAndPassword(dummyHash(), []byte(password))
+		return "", ErrBadLogin
+	} else if err != nil {
+		return "", err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
+		return "", ErrBadLogin
+	}
+	token, now := rand.Text(), time.Now()
+	return token, s.write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM sessions WHERE expires_at <= ?", now.Unix()); err != nil {
+			return err
+		}
+		_, err := tx.Exec("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+			hashToken(token), id, now.Add(SessionLifetime).Unix())
+		return err
+	})
+}
+
+// SessionUser returns the user name for a token, or ErrNotFound.
+func (s *Store) SessionUser(ctx context.Context, token string) (string, error) {
+	var username string
+	err := s.db.QueryRowContext(ctx, `SELECT username FROM sessions JOIN users ON users.id = user_id
+		WHERE token_hash = ? AND expires_at > ?`, hashToken(token), time.Now().Unix()).Scan(&username)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return username, err
+}
+
+// Logout ends a session.
+func (s *Store) Logout(ctx context.Context, token string) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec("DELETE FROM sessions WHERE token_hash = ?", hashToken(token))
+		return err
+	})
+}
+
+func hashToken(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
