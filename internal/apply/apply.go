@@ -103,8 +103,9 @@ func (p *Pipeline) apply(ctx context.Context, files config.Files, ports []int, c
 	if err := p.point(name); err != nil {
 		return discard(err)
 	}
-	p.loaded = false
+	p.loaded = false // until a reload succeeds
 	restore := func(err error) error {
+		p.loaded = false
 		if e := p.point(previous); e != nil {
 			return errors.Join(err, fmt.Errorf("cannot restore the previous config: %w", e))
 		}

@@ -267,6 +267,29 @@ func TestFailedCommitRestoresPrevious(t *testing.T) {
 	wantBody(t, s.HTTPPort, "good")
 }
 
+// If the rollback reload fails too, HAProxy still runs the rejected config, so
+// applying the previous state again must reload.
+func TestRetryAfterFailedRollback(t *testing.T) {
+	p, s := start(t)
+	good := withHost(s, upstream(t, "good"))
+	if err := p.Apply(t.Context(), good, saved); err != nil {
+		t.Fatal(err)
+	}
+	socket := p.MasterSocket
+	err := p.Apply(t.Context(), withHost(s, upstream(t, "new")), func() error {
+		p.MasterSocket = "/nonexistent"
+		return errors.New("disk full")
+	})
+	if err == nil {
+		t.Fatal("failed commit reported success")
+	}
+	p.MasterSocket = socket
+	if err := p.Apply(t.Context(), good, saved); err != nil {
+		t.Fatal(err)
+	}
+	wantBody(t, s.HTTPPort, "good")
+}
+
 // A process that stopped between the switch and the reload leaves HAProxy on
 // the old config although the files are new.
 func TestRestartFinishesInterruptedApply(t *testing.T) {
