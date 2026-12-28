@@ -25,6 +25,12 @@ One caveat: a test with four busy clients saw 4 TLS connections closed early ove
 - A server rendered as `disabled` stays in maintenance after a reload, and `set server ... state ready` still brings it back.
 - A server rendered with `weight 0` receives no new balanced traffic after a reload.
 
+## Upstream names
+
+- By default, one upstream name that does not resolve stops HAProxy from starting. `init-addr libc,none` starts it with that server disabled.
+- A `resolvers` section asks DNS only. A name that exists only in `/etc/hosts`, such as `host.docker.internal`, resolves at start and is then taken down when `hold nx` expires. Long `hold` times for failed lookups prevent that.
+- The cost: after a container is removed, HAProxy keeps its old address. If Docker gives that address to another container, traffic can reach the wrong one until the name resolves again.
+
 ## Certificates
 
 A certificate for a new domain can be served without a reload:

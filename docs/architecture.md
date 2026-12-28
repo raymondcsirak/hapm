@@ -19,6 +19,7 @@ One image holds two long-running processes. Traffic never passes through the app
 - **s6-overlay** supervises both processes, so either can restart without the other.
 - **haproxy** runs in master-worker mode and reads `/data/haproxy/current/haproxy.cfg`.
 - **hapm** is a single Go binary that serves the API and the UI. It also answers HTTP-01 challenges on `127.0.0.1:9100`.
+- Both run as the `haproxy` user. Only s6 and the start-up script, which fixes ownership of `/data`, run as root.
 - Sockets live in `/run/hapm`, are mode `600`, and are never published.
 
 ### Startup
@@ -38,6 +39,7 @@ One image holds two long-running processes. Traffic never passes through the app
     ├── current -> generations/42
     └── generations/42
         ├── haproxy.cfg
+        ├── ports.json       ports in use, so preflight can skip them
         ├── certs.list       crt-list; the first entry is the default certificate
         └── maps/*.map       domain -> backend lookups
 ```
@@ -53,12 +55,12 @@ Every config change takes this path, one at a time behind a mutex.
 | 1. Validate | Check the change in a database transaction: types, duplicate domains, port conflicts | Roll back, show field errors |
 | 2. Render | Write a new generation directory from the full state | Roll back, delete directory |
 | 3. Check | Run `haproxy -c` on it | Roll back, show HAProxy's message |
-| 4. Preflight | Bind and release every **newly added** port; confirm each map target exists | Roll back, name the port or host |
+| 4. Preflight | Bind and release every **newly added** port | Roll back, name the port |
 | 5. Switch | Atomically repoint `current` | Roll back |
 | 6. Reload | Send `reload` to the master socket and read `Success=` | Repoint `current` to the previous generation, roll back |
 | 7. Commit | Commit the transaction, record history and audit entry | Repoint, reload the previous generation |
 
-Step 4 is there because `haproxy -c` misses both problems, and a reload that fails on a busy port refuses all new connections for about two seconds. See [HAProxy behaviour](haproxy-behaviour.md). A small race remains if another process takes the port between steps 4 and 6.
+Step 4 is there because `haproxy -c` does not notice a busy port, and a reload that fails on a busy port refuses all new connections for about two seconds. See [HAProxy behaviour](haproxy-behaviour.md). It also misses maps that point to missing backends. The renderer creates both from the same host, and a test checks that. A small race remains if another process takes the port between steps 4 and 6.
 
 If the app crashes between steps 6 and 7, HAProxy runs a config the database does not have. The startup comparison corrects that by reapplying the database state.
 
@@ -82,6 +84,8 @@ Runtime changes are lost on reload, so the database and the current generation m
 Lookup order for HTTP is exact domain, then a one-level wildcard, then the default 404.
 
 HTTP-01 challenges are intercepted only for domains whose certificates HAPM manages. Other hosts receive theirs, so an upstream can run its own ACME client.
+
+Upstreams can be container names. HAProxy starts even if a name does not resolve, looks it up again later, and keeps the last known address when a lookup fails.
 
 ## Data model
 
