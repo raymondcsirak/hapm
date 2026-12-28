@@ -2,7 +2,7 @@
 
 A self-hosted web UI for HAProxy, in one container. Point a domain at a service, get a certificate, and never open `haproxy.cfg`.
 
-> **Status: early development.** Hosts and backends work over HTTP. There is no HTTPS yet.
+> **Status: early development.** Hosts, backends and certificates work. TCP services and access lists do not exist yet.
 
 ## Try it
 
@@ -10,13 +10,15 @@ A self-hosted web UI for HAProxy, in one container. Point a domain at a service,
 docker compose up --build
 ```
 
-This uses the host's network, so port 80 must be free.
+This uses the host's network, so ports 80 and 443 must be free.
 
 1. Get the setup token: `docker compose logs hapm | grep 'setup token'`
 2. Open <http://127.0.0.1:81> and create the first user. For a remote server, set `HAPM_ADMIN_ADDR` in `compose.yml` first, or use an SSH tunnel.
 3. Add a host for `demo.localhost` with the server `127.0.0.1:8080`, then open <http://demo.localhost>.
 
 ![Hosts in HAPM, with the live state of each server](docs/images/hosts.png)
+
+For HTTPS, edit the host and choose a new certificate from Let's Encrypt. That needs a real domain that points to your machine. A host without a certificate stays plain HTTP.
 
 Everything the UI does goes through an [API](internal/api/openapi.yaml). If you forget the password, `docker compose exec hapm hapm reset-password` prints a new one.
 

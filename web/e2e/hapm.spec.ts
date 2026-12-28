@@ -1,4 +1,8 @@
 import { get, type IncomingMessage } from "node:http";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { connect } from "node:tls";
 import { expect, type Page, test } from "@playwright/test";
 
 const proxy = process.env.HAPM_PROXY!;
@@ -11,6 +15,26 @@ async function visit(domain: string) {
   const body = (await response.toArray()).join("");
   return { status: response.statusCode, server: /^Name: (.*)$/m.exec(body)?.[1] };
 }
+
+/** Makes a self-signed certificate, and returns the paths of its files. */
+function selfSigned(...domains: string[]) {
+  const dir = mkdtempSync(`${tmpdir()}/hapm-`);
+  const [certificate, key] = [`${dir}/cert.pem`, `${dir}/key.pem`];
+  const names = domains.map((d) => `DNS:${d}`).join(",");
+  execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "60",
+    "-subj", "/CN=test", "-addext", `subjectAltName=${names}`, "-out", certificate, "-keyout", key], { stdio: "pipe" });
+  return { certificate, key };
+}
+
+/** The domains of the certificate that HAProxy shows for a name. */
+const servedFor = (servername: string) =>
+  new Promise<string | undefined>((resolve, reject) => {
+    const [host, port] = process.env.HAPM_HTTPS!.split(":");
+    const socket = connect({ host, port: Number(port), servername, rejectUnauthorized: false }, () => {
+      resolve(socket.getPeerCertificate().subjectaltname);
+      socket.destroy();
+    }).on("error", reject);
+  });
 
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
@@ -109,6 +133,68 @@ test("from first run to rollback", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize({ width: 1280, height: 720 });
   await shot(page, "hosts-dark");
+
+  // HTTPS with an uploaded certificate.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.getByRole("link", { name: "Certificates" }).click();
+  await page.getByRole("button", { name: "Upload certificate" }).click();
+  const pem = selfSigned("app.test", "*.app.test");
+  await dialog.getByLabel("Certificate file").setInputFiles(pem.certificate);
+  await dialog.getByLabel("Private key", { exact: true }).fill(readFileSync(pem.key, "utf8"));
+  await dialog.getByRole("button", { name: "Upload" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Valid until")).toBeVisible();
+  await page.getByRole("link", { name: "Hosts" }).click();
+  await page.getByRole("button", { name: "Edit second.test" }).click();
+  await expect(dialog.getByRole("option", { name: "app.test, *.app.test" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Edit app.test" }).click();
+  await dialog.getByLabel("HTTPS", { exact: true }).selectOption("app.test, *.app.test");
+  await shot(page, "host-https");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("link", { name: "app.test", exact: true })).toHaveAttribute("href", "https://app.test");
+  expect(await servedFor("x.app.test")).toContain("DNS:app.test");
+  expect((await visit("app.test")).status).toBe(308);
+  // Turning a host off and on keeps its settings.
+  await page.getByRole("switch", { name: "app.test is on" }).click();
+  await expect(page.getByRole("switch", { name: "app.test is on" })).not.toBeChecked();
+  await page.getByRole("switch", { name: "app.test is on" }).click();
+  await expect(page.getByRole("switch", { name: "app.test is on" })).toBeChecked();
+  expect((await visit("app.test")).status).toBe(308);
+
+  // A DNS account, and an automatic certificate from an authority that is down.
+  await page.getByRole("link", { name: "Certificates" }).click();
+  await page.getByRole("button", { name: "Add DNS account" }).click();
+  await dialog.getByLabel("Provider").selectOption("Cloudflare");
+  await dialog.getByLabel(/DNS:Edit/).fill("s3cr3t");
+  await shot(page, "dns-account");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("CF_DNS_API_TOKEN")).toBeVisible();
+  await page.getByRole("link", { name: "Hosts" }).click();
+  await page.getByRole("button", { name: "Add host" }).click();
+  await dialog.getByLabel("Domains").fill("*.auto.test");
+  await dialog.getByLabel("Send traffic to").selectOption("app.test");
+  await dialog.getByLabel("HTTPS", { exact: true }).selectOption("New certificate from Let's Encrypt");
+  await expect(dialog.getByLabel("How to prove")).toHaveValue("1");
+  await dialog.getByLabel("Domains").fill("auto.test");
+  await dialog.getByLabel("How to prove").selectOption("HTTP check");
+  await shot(page, "host-automatic");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("No certificate yet")).toBeVisible();
+  expect((await visit("auto.test")).status).toBe(200);
+  await shot(page, "hosts-https");
+  await page.getByRole("link", { name: "Certificates" }).click();
+  await expect(page.getByText("The last attempt failed")).toBeVisible();
+  await page.getByRole("button", { name: "Try again now" }).click();
+  await expect(page.getByText("The last attempt failed")).toBeVisible();
+  await shot(page, "certificates");
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await shot(page, "certificates-phone");
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.getByRole("link", { name: "Account" }).click();
   await page.getByLabel("Current password").fill("correct horse");

@@ -1,0 +1,6072 @@
+[
+ {
+  "code": "onecloudru",
+  "name": "1cloud.ru",
+  "url": "https://go-acme.github.io/lego/dns/onecloudru/",
+  "fields": [
+   {
+    "name": "ONECLOUDRU_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "ONECLOUDRU_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "com35",
+  "name": "35.com/三五互联",
+  "url": "https://go-acme.github.io/lego/dns/com35/",
+  "fields": [
+   {
+    "name": "COM35_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "COM35_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "COM35_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dns51",
+  "name": "51DNS",
+  "url": "https://go-acme.github.io/lego/dns/dns51/",
+  "fields": [
+   {
+    "name": "DNS51_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "DNS51_API_SECRET",
+    "description": "API secret",
+    "optional": false
+   },
+   {
+    "name": "DNS51_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "abion",
+  "name": "Abion",
+  "url": "https://go-acme.github.io/lego/dns/abion/",
+  "fields": [
+   {
+    "name": "ABION_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "ABION_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "active24",
+  "name": "Active24",
+  "url": "https://go-acme.github.io/lego/dns/active24/",
+  "fields": [
+   {
+    "name": "ACTIVE24_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "ACTIVE24_SECRET",
+    "description": "Secret",
+    "optional": false
+   },
+   {
+    "name": "ACTIVE24_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "edgedns",
+  "name": "Akamai EdgeDNS",
+  "url": "https://go-acme.github.io/lego/dns/edgedns/",
+  "fields": [
+   {
+    "name": "AKAMAI_ACCESS_TOKEN",
+    "description": "Access token, managed by the Akamai EdgeGrid client",
+    "optional": false
+   },
+   {
+    "name": "AKAMAI_CLIENT_SECRET",
+    "description": "Client secret, managed by the Akamai EdgeGrid client",
+    "optional": false
+   },
+   {
+    "name": "AKAMAI_CLIENT_TOKEN",
+    "description": "Client token, managed by the Akamai EdgeGrid client",
+    "optional": false
+   },
+   {
+    "name": "AKAMAI_EDGERC",
+    "description": "Path to the .edgerc file, managed by the Akamai EdgeGrid client",
+    "optional": false
+   },
+   {
+    "name": "AKAMAI_EDGERC_SECTION",
+    "description": "Configuration section, managed by the Akamai EdgeGrid client",
+    "optional": false
+   },
+   {
+    "name": "AKAMAI_HOST",
+    "description": "API host, managed by the Akamai EdgeGrid client",
+    "optional": false
+   },
+   {
+    "name": "AKAMAI_ACCOUNT_SWITCH_KEY",
+    "description": "Target account ID when the DNS zone and credentials belong to different accounts",
+    "optional": true
+   },
+   {
+    "name": "AKAMAI_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 180)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "alidns",
+  "name": "Alibaba Cloud DNS",
+  "url": "https://go-acme.github.io/lego/dns/alidns/",
+  "fields": [
+   {
+    "name": "ALICLOUD_ACCESS_KEY",
+    "description": "Access key ID",
+    "optional": false
+   },
+   {
+    "name": "ALICLOUD_RAM_ROLE",
+    "description": "Your instance RAM role (https://www.alibabacloud.com/help/en/ecs/user-guide/attach-an-instance-ram-role-to-an-ecs-instance)",
+    "optional": false
+   },
+   {
+    "name": "ALICLOUD_SECRET_KEY",
+    "description": "Access Key secret",
+    "optional": false
+   },
+   {
+    "name": "ALICLOUD_SECURITY_TOKEN",
+    "description": "STS Security Token (optional)",
+    "optional": false
+   },
+   {
+    "name": "ALICLOUD_LINE",
+    "description": "Line (Default: default)",
+    "optional": true
+   },
+   {
+    "name": "ALICLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "ALICLOUD_REGION_ID",
+    "description": "Region ID (Default: cn-hangzhou)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "aliesa",
+  "name": "AlibabaCloud ESA",
+  "url": "https://go-acme.github.io/lego/dns/aliesa/",
+  "fields": [
+   {
+    "name": "ALIESA_ACCESS_KEY",
+    "description": "Access key ID",
+    "optional": false
+   },
+   {
+    "name": "ALIESA_RAM_ROLE",
+    "description": "Your instance RAM role (https://www.alibabacloud.com/help/en/ecs/user-guide/attach-an-instance-ram-role-to-an-ecs-instance)",
+    "optional": false
+   },
+   {
+    "name": "ALIESA_SECRET_KEY",
+    "description": "Access Key secret",
+    "optional": false
+   },
+   {
+    "name": "ALIESA_SECURITY_TOKEN",
+    "description": "STS Security Token (optional)",
+    "optional": false
+   },
+   {
+    "name": "ALIESA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "allinkl",
+  "name": "all-inkl",
+  "url": "https://go-acme.github.io/lego/dns/allinkl/",
+  "fields": [
+   {
+    "name": "ALL_INKL_LOGIN",
+    "description": "KAS login",
+    "optional": false
+   },
+   {
+    "name": "ALL_INKL_PASSWORD",
+    "description": "KAS password",
+    "optional": false
+   },
+   {
+    "name": "ALL_INKL_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "alwaysdata",
+  "name": "Alwaysdata",
+  "url": "https://go-acme.github.io/lego/dns/alwaysdata/",
+  "fields": [
+   {
+    "name": "ALWAYSDATA_API_KEY",
+    "description": "API Key",
+    "optional": false
+   },
+   {
+    "name": "ALWAYSDATA_ACCOUNT",
+    "description": "Account name",
+    "optional": true
+   },
+   {
+    "name": "ALWAYSDATA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "lightsail",
+  "name": "Amazon Lightsail",
+  "url": "https://go-acme.github.io/lego/dns/lightsail/",
+  "fields": [
+   {
+    "name": "AWS_ACCESS_KEY_ID",
+    "description": "Managed by the AWS client. Access key ID (AWS_ACCESS_KEY_ID_FILE is not supported, use AWS_SHARED_CREDENTIALS_FILE instead)",
+    "optional": false
+   },
+   {
+    "name": "AWS_SECRET_ACCESS_KEY",
+    "description": "Managed by the AWS client. Secret access key (AWS_SECRET_ACCESS_KEY_FILE is not supported, use AWS_SHARED_CREDENTIALS_FILE instead)",
+    "optional": false
+   },
+   {
+    "name": "DNS_ZONE",
+    "description": "Domain name of the DNS zone",
+    "optional": false
+   },
+   {
+    "name": "AWS_SHARED_CREDENTIALS_FILE",
+    "description": "Managed by the AWS client. Shared credentials file.",
+    "optional": true
+   },
+   {
+    "name": "LIGHTSAIL_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "route53",
+  "name": "Amazon Route 53",
+  "url": "https://go-acme.github.io/lego/dns/route53/",
+  "fields": [
+   {
+    "name": "AWS_ACCESS_KEY_ID",
+    "description": "Managed by the AWS client. Access key ID (AWS_ACCESS_KEY_ID_FILE is not supported, use AWS_SHARED_CREDENTIALS_FILE instead)",
+    "optional": false
+   },
+   {
+    "name": "AWS_ASSUME_ROLE_ARN",
+    "description": "Managed by the AWS Role ARN (AWS_ASSUME_ROLE_ARN_FILE is not supported)",
+    "optional": false
+   },
+   {
+    "name": "AWS_EXTERNAL_ID",
+    "description": "Managed by STS AssumeRole API operation (AWS_EXTERNAL_ID_FILE is not supported)",
+    "optional": false
+   },
+   {
+    "name": "AWS_HOSTED_ZONE_ID",
+    "description": "Override the hosted zone ID.",
+    "optional": false
+   },
+   {
+    "name": "AWS_PROFILE",
+    "description": "Managed by the AWS client (AWS_PROFILE_FILE is not supported)",
+    "optional": false
+   },
+   {
+    "name": "AWS_REGION",
+    "description": "Managed by the AWS client (AWS_REGION_FILE is not supported)",
+    "optional": false
+   },
+   {
+    "name": "AWS_SDK_LOAD_CONFIG",
+    "description": "Managed by the AWS client. Retrieve the region from the CLI config file (AWS_SDK_LOAD_CONFIG_FILE is not supported)",
+    "optional": false
+   },
+   {
+    "name": "AWS_SECRET_ACCESS_KEY",
+    "description": "Managed by the AWS client. Secret access key (AWS_SECRET_ACCESS_KEY_FILE is not supported, use AWS_SHARED_CREDENTIALS_FILE instead)",
+    "optional": false
+   },
+   {
+    "name": "AWS_WAIT_FOR_RECORD_SETS_CHANGED",
+    "description": "Wait for changes to be INSYNC (it can be unstable)",
+    "optional": false
+   },
+   {
+    "name": "AWS_MAX_RETRIES",
+    "description": "The number of maximum returns the service will use to make an individual API request",
+    "optional": true
+   },
+   {
+    "name": "AWS_PRIVATE_ZONE",
+    "description": "Set to true to use private zones only (default: use public zones only)",
+    "optional": true
+   },
+   {
+    "name": "AWS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   },
+   {
+    "name": "AWS_SHARED_CREDENTIALS_FILE",
+    "description": "Managed by the AWS client. Shared credentials file.",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "anexia",
+  "name": "Anexia CloudDNS",
+  "url": "https://go-acme.github.io/lego/dns/anexia/",
+  "fields": [
+   {
+    "name": "ANEXIA_TOKEN",
+    "description": "API token for Anexia Engine",
+    "optional": false
+   },
+   {
+    "name": "ANEXIA_API_URL",
+    "description": "API endpoint URL (default: https://engine.anexia-it.com)",
+    "optional": true
+   },
+   {
+    "name": "ANEXIA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "safedns",
+  "name": "ANS SafeDNS",
+  "url": "https://go-acme.github.io/lego/dns/safedns/",
+  "fields": [
+   {
+    "name": "SAFEDNS_AUTH_TOKEN",
+    "description": "Authentication token",
+    "optional": false
+   },
+   {
+    "name": "SAFEDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "artfiles",
+  "name": "ArtFiles",
+  "url": "https://go-acme.github.io/lego/dns/artfiles/",
+  "fields": [
+   {
+    "name": "ARTFILES_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "ARTFILES_USERNAME",
+    "description": "API username",
+    "optional": false
+   },
+   {
+    "name": "ARTFILES_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 360)",
+    "optional": true
+   },
+   {
+    "name": "ARTFILES_SERVER_NAME",
+    "description": "Your server name (Default: dcp)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "arvancloud",
+  "name": "ArvanCloud",
+  "url": "https://go-acme.github.io/lego/dns/arvancloud/",
+  "fields": [
+   {
+    "name": "ARVANCLOUD_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "ARVANCLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "auroradns",
+  "name": "Aurora DNS",
+  "url": "https://go-acme.github.io/lego/dns/auroradns/",
+  "fields": [
+   {
+    "name": "AURORA_API_KEY",
+    "description": "API key or username to used",
+    "optional": false
+   },
+   {
+    "name": "AURORA_SECRET",
+    "description": "Secret password to be used",
+    "optional": false
+   },
+   {
+    "name": "AURORA_ENDPOINT",
+    "description": "API endpoint URL",
+    "optional": true
+   },
+   {
+    "name": "AURORA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "autodns",
+  "name": "Autodns",
+  "url": "https://go-acme.github.io/lego/dns/autodns/",
+  "fields": [
+   {
+    "name": "AUTODNS_API_PASSWORD",
+    "description": "User Password",
+    "optional": false
+   },
+   {
+    "name": "AUTODNS_API_USER",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "AUTODNS_CONTEXT",
+    "description": "API context (4 for production, 1 for testing. Defaults to 4)",
+    "optional": true
+   },
+   {
+    "name": "AUTODNS_ENDPOINT",
+    "description": "API endpoint URL, defaults to https://api.autodns.com/v1/",
+    "optional": true
+   },
+   {
+    "name": "AUTODNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "axelname",
+  "name": "Axelname",
+  "url": "https://go-acme.github.io/lego/dns/axelname/",
+  "fields": [
+   {
+    "name": "AXELNAME_NICKNAME",
+    "description": "Account nickname",
+    "optional": false
+   },
+   {
+    "name": "AXELNAME_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "AXELNAME_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "azion",
+  "name": "Azion",
+  "url": "https://go-acme.github.io/lego/dns/azion/",
+  "fields": [
+   {
+    "name": "AZION_PERSONAL_TOKEN",
+    "description": "Your Azion personal token.",
+    "optional": false
+   },
+   {
+    "name": "AZION_PAGE_SIZE",
+    "description": "The page size for the API request (Default: 50)",
+    "optional": true
+   },
+   {
+    "name": "AZION_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "azuredns",
+  "name": "Azure DNS",
+  "url": "https://go-acme.github.io/lego/dns/azuredns/",
+  "fields": [
+   {
+    "name": "AZURE_CLIENT_CERTIFICATE_PATH",
+    "description": "Client certificate path",
+    "optional": false
+   },
+   {
+    "name": "AZURE_CLIENT_ID",
+    "description": "Client ID",
+    "optional": false
+   },
+   {
+    "name": "AZURE_CLIENT_SECRET",
+    "description": "Client secret",
+    "optional": false
+   },
+   {
+    "name": "AZURE_TENANT_ID",
+    "description": "Tenant ID",
+    "optional": false
+   },
+   {
+    "name": "AZURE_AUTH_METHOD",
+    "description": "Specify which authentication method to use",
+    "optional": true
+   },
+   {
+    "name": "AZURE_AUTH_MSI_TIMEOUT",
+    "description": "Managed Identity timeout duration",
+    "optional": true
+   },
+   {
+    "name": "AZURE_ENVIRONMENT",
+    "description": "Azure environment, one of: public, usgovernment, and china",
+    "optional": true
+   },
+   {
+    "name": "AZURE_PRIVATE_ZONE",
+    "description": "Set to true to use Azure Private DNS Zones and not public",
+    "optional": true
+   },
+   {
+    "name": "AZURE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   },
+   {
+    "name": "AZURE_RESOURCE_GROUP",
+    "description": "DNS zone resource group",
+    "optional": true
+   },
+   {
+    "name": "AZURE_SERVICEDISCOVERY_FILTER",
+    "description": "Advanced ServiceDiscovery filter using Kusto query condition",
+    "optional": true
+   },
+   {
+    "name": "AZURE_SUBSCRIPTION_ID",
+    "description": "DNS zone subscription ID",
+    "optional": true
+   },
+   {
+    "name": "AZURE_ZONE_NAME",
+    "description": "Zone name to use inside Azure DNS service to add the TXT record in",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "baiducloud",
+  "name": "Baidu Cloud",
+  "url": "https://go-acme.github.io/lego/dns/baiducloud/",
+  "fields": [
+   {
+    "name": "BAIDUCLOUD_ACCESS_KEY_ID",
+    "description": "Access key",
+    "optional": false
+   },
+   {
+    "name": "BAIDUCLOUD_SECRET_ACCESS_KEY",
+    "description": "Secret access key",
+    "optional": false
+   },
+   {
+    "name": "BAIDUCLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "beget",
+  "name": "Beget.com",
+  "url": "https://go-acme.github.io/lego/dns/beget/",
+  "fields": [
+   {
+    "name": "BEGET_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "BEGET_USERNAME",
+    "description": "API username",
+    "optional": false
+   },
+   {
+    "name": "BEGET_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "binarylane",
+  "name": "Binary Lane",
+  "url": "https://go-acme.github.io/lego/dns/binarylane/",
+  "fields": [
+   {
+    "name": "BINARYLANE_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "BINARYLANE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "bindman",
+  "name": "Bindman",
+  "url": "https://go-acme.github.io/lego/dns/bindman/",
+  "fields": [
+   {
+    "name": "BINDMAN_MANAGER_ADDRESS",
+    "description": "The server URL, should have scheme, hostname, and port (if required) of the Bindman-DNS Manager server",
+    "optional": false
+   },
+   {
+    "name": "BINDMAN_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "bluecat",
+  "name": "Bluecat",
+  "url": "https://go-acme.github.io/lego/dns/bluecat/",
+  "fields": [
+   {
+    "name": "BLUECAT_CONFIG_NAME",
+    "description": "Configuration name",
+    "optional": false
+   },
+   {
+    "name": "BLUECAT_DNS_VIEW",
+    "description": "External DNS View Name",
+    "optional": false
+   },
+   {
+    "name": "BLUECAT_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "BLUECAT_SERVER_URL",
+    "description": "The server URL, should have scheme, hostname, and port (if required) of the authoritative Bluecat BAM serve",
+    "optional": false
+   },
+   {
+    "name": "BLUECAT_USER_NAME",
+    "description": "API username",
+    "optional": false
+   },
+   {
+    "name": "BLUECAT_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "BLUECAT_SKIP_DEPLOY",
+    "description": "Skip deployments",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "bluecatv2",
+  "name": "Bluecat v2",
+  "url": "https://go-acme.github.io/lego/dns/bluecatv2/",
+  "fields": [
+   {
+    "name": "BLUECATV2_CONFIG_NAME",
+    "description": "Configuration name",
+    "optional": false
+   },
+   {
+    "name": "BLUECATV2_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "BLUECATV2_SERVER_URL",
+    "description": "The server URL: it should have a scheme, hostname, and port (if required) of the authoritative Bluecat BAM serve",
+    "optional": false
+   },
+   {
+    "name": "BLUECATV2_USERNAME",
+    "description": "API username",
+    "optional": false
+   },
+   {
+    "name": "BLUECATV2_VIEW_NAME",
+    "description": "DNS View Name",
+    "optional": false
+   },
+   {
+    "name": "BLUECATV2_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "BLUECATV2_SKIP_DEPLOY",
+    "description": "Skip quick deployments",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "bookmyname",
+  "name": "BookMyName",
+  "url": "https://go-acme.github.io/lego/dns/bookmyname/",
+  "fields": [
+   {
+    "name": "BOOKMYNAME_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "BOOKMYNAME_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "BOOKMYNAME_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "bunny",
+  "name": "Bunny",
+  "url": "https://go-acme.github.io/lego/dns/bunny/",
+  "fields": [
+   {
+    "name": "BUNNY_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "BUNNY_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "checkdomain",
+  "name": "Checkdomain",
+  "url": "https://go-acme.github.io/lego/dns/checkdomain/",
+  "fields": [
+   {
+    "name": "CHECKDOMAIN_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "CHECKDOMAIN_ENDPOINT",
+    "description": "API endpoint URL, defaults to https://api.checkdomain.de",
+    "optional": true
+   },
+   {
+    "name": "CHECKDOMAIN_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 7)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "civo",
+  "name": "Civo",
+  "url": "https://go-acme.github.io/lego/dns/civo/",
+  "fields": [
+   {
+    "name": "CIVO_TOKEN",
+    "description": "Authentication token",
+    "optional": false
+   },
+   {
+    "name": "CIVO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "cloudru",
+  "name": "Cloud.ru (DEPRECATED)",
+  "url": "https://go-acme.github.io/lego/dns/cloudru/",
+  "fields": [
+   {
+    "name": "CLOUDRU_KEY_ID",
+    "description": "Key ID (login)",
+    "optional": false
+   },
+   {
+    "name": "CLOUDRU_SECRET",
+    "description": "Key Secret",
+    "optional": false
+   },
+   {
+    "name": "CLOUDRU_SERVICE_INSTANCE_ID",
+    "description": "Service Instance ID (parentId)",
+    "optional": false
+   },
+   {
+    "name": "CLOUDRU_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "cloudruevolution",
+  "name": "Cloud.ru Evolution",
+  "url": "https://go-acme.github.io/lego/dns/cloudruevolution/",
+  "fields": [
+   {
+    "name": "CLOUDRU_EVOLUTION_KEY_ID",
+    "description": "IAM API key ID",
+    "optional": false
+   },
+   {
+    "name": "CLOUDRU_EVOLUTION_PROJECT_ID",
+    "description": "Cloud.ru project UUID",
+    "optional": false
+   },
+   {
+    "name": "CLOUDRU_EVOLUTION_SECRET",
+    "description": "IAM API key secret",
+    "optional": false
+   },
+   {
+    "name": "CLOUDRU_EVOLUTION_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "clouddns",
+  "name": "CloudDNS",
+  "url": "https://go-acme.github.io/lego/dns/clouddns/",
+  "fields": [
+   {
+    "name": "CLOUDDNS_CLIENT_ID",
+    "description": "Client ID",
+    "optional": false
+   },
+   {
+    "name": "CLOUDDNS_EMAIL",
+    "description": "Account email",
+    "optional": false
+   },
+   {
+    "name": "CLOUDDNS_PASSWORD",
+    "description": "Account password",
+    "optional": false
+   },
+   {
+    "name": "CLOUDDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "cloudflare",
+  "name": "Cloudflare",
+  "url": "https://go-acme.github.io/lego/dns/cloudflare/",
+  "fields": [
+   {
+    "name": "CF_API_EMAIL",
+    "description": "Account email",
+    "optional": false
+   },
+   {
+    "name": "CF_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "CF_DNS_API_TOKEN",
+    "description": "API token with DNS:Edit permission (since v3.1.0)",
+    "optional": false
+   },
+   {
+    "name": "CF_ZONE_API_TOKEN",
+    "description": "API token with Zone:Read permission (since v3.1.0)",
+    "optional": false
+   },
+   {
+    "name": "CLOUDFLARE_BASE_URL",
+    "description": "API base URL (Default: https://api.cloudflare.com/client/v4)",
+    "optional": true
+   },
+   {
+    "name": "CLOUDFLARE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "cloudns",
+  "name": "ClouDNS",
+  "url": "https://go-acme.github.io/lego/dns/cloudns/",
+  "fields": [
+   {
+    "name": "CLOUDNS_AUTH_ID",
+    "description": "The API user ID",
+    "optional": false
+   },
+   {
+    "name": "CLOUDNS_AUTH_PASSWORD",
+    "description": "The password for API user ID",
+    "optional": false
+   },
+   {
+    "name": "CLOUDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 180)",
+    "optional": true
+   },
+   {
+    "name": "CLOUDNS_SUB_AUTH_ID",
+    "description": "The API sub user ID",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "cloudpress",
+  "name": "CloudPress",
+  "url": "https://go-acme.github.io/lego/dns/cloudpress/",
+  "fields": [
+   {
+    "name": "CLOUDPRESS_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "CLOUDPRESS_BASE_URL",
+    "description": "API URL",
+    "optional": false
+   },
+   {
+    "name": "CLOUDPRESS_PACCOUNT_ID",
+    "description": "Account ID",
+    "optional": true
+   },
+   {
+    "name": "CLOUDPRESS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "comlaude",
+  "name": "Com Laude",
+  "url": "https://go-acme.github.io/lego/dns/comlaude/",
+  "fields": [
+   {
+    "name": "COMLAUDE_API_KEY",
+    "description": "API ley",
+    "optional": false
+   },
+   {
+    "name": "COMLAUDE_GROUP_ID",
+    "description": "Group ID",
+    "optional": false
+   },
+   {
+    "name": "COMLAUDE_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "COMLAUDE_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "COMLAUDE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "connbyte",
+  "name": "Connbyte",
+  "url": "https://go-acme.github.io/lego/dns/connbyte/",
+  "fields": [
+   {
+    "name": "CONNBYTE_TOKEN",
+    "description": "Token",
+    "optional": false
+   },
+   {
+    "name": "CONNBYTE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "conoha",
+  "name": "ConoHa v2",
+  "url": "https://go-acme.github.io/lego/dns/conoha/",
+  "fields": [
+   {
+    "name": "CONOHA_API_PASSWORD",
+    "description": "The API password",
+    "optional": false
+   },
+   {
+    "name": "CONOHA_API_USERNAME",
+    "description": "The API username",
+    "optional": false
+   },
+   {
+    "name": "CONOHA_TENANT_ID",
+    "description": "Tenant ID",
+    "optional": false
+   },
+   {
+    "name": "CONOHA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "CONOHA_REGION",
+    "description": "The region (Default: tyo1)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "conohav3",
+  "name": "ConoHa v3",
+  "url": "https://go-acme.github.io/lego/dns/conohav3/",
+  "fields": [
+   {
+    "name": "CONOHAV3_API_PASSWORD",
+    "description": "The API password",
+    "optional": false
+   },
+   {
+    "name": "CONOHAV3_API_USER_ID",
+    "description": "The API user ID",
+    "optional": false
+   },
+   {
+    "name": "CONOHAV3_TENANT_ID",
+    "description": "Tenant ID",
+    "optional": false
+   },
+   {
+    "name": "CONOHAV3_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "CONOHAV3_REGION",
+    "description": "The region (Default: c3j1)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "constellix",
+  "name": "Constellix",
+  "url": "https://go-acme.github.io/lego/dns/constellix/",
+  "fields": [
+   {
+    "name": "CONSTELLIX_API_KEY",
+    "description": "User API key",
+    "optional": false
+   },
+   {
+    "name": "CONSTELLIX_SECRET_KEY",
+    "description": "User secret key",
+    "optional": false
+   },
+   {
+    "name": "CONSTELLIX_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "contabo",
+  "name": "Contabo",
+  "url": "https://go-acme.github.io/lego/dns/contabo/",
+  "fields": [
+   {
+    "name": "CONTABO_CLIENT_ID",
+    "description": "Client ID",
+    "optional": false
+   },
+   {
+    "name": "CONTABO_CLIENT_SECRET",
+    "description": "Client Secret",
+    "optional": false
+   },
+   {
+    "name": "CONTABO_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "CONTABO_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "CONTABO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "corenetworks",
+  "name": "Core-Networks",
+  "url": "https://go-acme.github.io/lego/dns/corenetworks/",
+  "fields": [
+   {
+    "name": "CORENETWORKS_LOGIN",
+    "description": "The username of the API account",
+    "optional": false
+   },
+   {
+    "name": "CORENETWORKS_PASSWORD",
+    "description": "The password",
+    "optional": false
+   },
+   {
+    "name": "CORENETWORKS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "cpanel",
+  "name": "CPanel/WHM",
+  "url": "https://go-acme.github.io/lego/dns/cpanel/",
+  "fields": [
+   {
+    "name": "CPANEL_BASE_URL",
+    "description": "API server URL",
+    "optional": false
+   },
+   {
+    "name": "CPANEL_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "CPANEL_USERNAME",
+    "description": "username",
+    "optional": false
+   },
+   {
+    "name": "CPANEL_MODE",
+    "description": "use cpanel API or WHM API (Default: cpanel)",
+    "optional": true
+   },
+   {
+    "name": "CPANEL_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "curanet",
+  "name": "Curanet",
+  "url": "https://go-acme.github.io/lego/dns/curanet/",
+  "fields": [
+   {
+    "name": "CURANET_CLIENT_ID",
+    "description": "Client ID",
+    "optional": false
+   },
+   {
+    "name": "CURANET_CLIENT_SECRET",
+    "description": "Client secret",
+    "optional": false
+   },
+   {
+    "name": "CURANET_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "czechia",
+  "name": "Czechia",
+  "url": "https://go-acme.github.io/lego/dns/czechia/",
+  "fields": [
+   {
+    "name": "CZECHIA_TOKEN",
+    "description": "Authorization token",
+    "optional": false
+   },
+   {
+    "name": "CZECHIA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dandomain",
+  "name": "DanDomain",
+  "url": "https://go-acme.github.io/lego/dns/dandomain/",
+  "fields": [
+   {
+    "name": "DANDOMAIN_CLIENT_ID",
+    "description": "Client ID",
+    "optional": false
+   },
+   {
+    "name": "DANDOMAIN_CLIENT_SECRET",
+    "description": "Client secret",
+    "optional": false
+   },
+   {
+    "name": "DANDOMAIN_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ddnss",
+  "name": "DDnss (DynDNS Service)",
+  "url": "https://go-acme.github.io/lego/dns/ddnss/",
+  "fields": [
+   {
+    "name": "DDNSS_KEY",
+    "description": "Update key",
+    "optional": false
+   },
+   {
+    "name": "DDNSS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "derak",
+  "name": "Derak Cloud",
+  "url": "https://go-acme.github.io/lego/dns/derak/",
+  "fields": [
+   {
+    "name": "DERAK_API_KEY",
+    "description": "The API key",
+    "optional": false
+   },
+   {
+    "name": "DERAK_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   },
+   {
+    "name": "DERAK_WEBSITE_ID",
+    "description": "Force the zone/website ID",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "desec",
+  "name": "deSEC.io",
+  "url": "https://go-acme.github.io/lego/dns/desec/",
+  "fields": [
+   {
+    "name": "DESEC_TOKEN",
+    "description": "Domain token",
+    "optional": false
+   },
+   {
+    "name": "DESEC_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "designate",
+  "name": "Designate DNSaaS for Openstack",
+  "url": "https://go-acme.github.io/lego/dns/designate/",
+  "fields": [
+   {
+    "name": "OS_APPLICATION_CREDENTIAL_ID",
+    "description": "Application credential ID",
+    "optional": false
+   },
+   {
+    "name": "OS_APPLICATION_CREDENTIAL_NAME",
+    "description": "Application credential name",
+    "optional": false
+   },
+   {
+    "name": "OS_APPLICATION_CREDENTIAL_SECRET",
+    "description": "Application credential secret",
+    "optional": false
+   },
+   {
+    "name": "OS_AUTH_URL",
+    "description": "Identity endpoint URL",
+    "optional": false
+   },
+   {
+    "name": "OS_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "OS_PROJECT_NAME",
+    "description": "Project name",
+    "optional": false
+   },
+   {
+    "name": "OS_REGION_NAME",
+    "description": "Region name",
+    "optional": false
+   },
+   {
+    "name": "OS_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "OS_USER_ID",
+    "description": "User ID",
+    "optional": false
+   },
+   {
+    "name": "DESIGNATE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 600)",
+    "optional": true
+   },
+   {
+    "name": "DESIGNATE_ZONE_NAME",
+    "description": "The zone name to use in the OpenStack Project to manage TXT records.",
+    "optional": true
+   },
+   {
+    "name": "OS_PROJECT_ID",
+    "description": "Project ID",
+    "optional": true
+   },
+   {
+    "name": "OS_TENANT_NAME",
+    "description": "Tenant name (deprecated see OS_PROJECT_NAME and OS_PROJECT_ID)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "digitalocean",
+  "name": "Digital Ocean",
+  "url": "https://go-acme.github.io/lego/dns/digitalocean/",
+  "fields": [
+   {
+    "name": "DO_AUTH_TOKEN",
+    "description": "Authentication token",
+    "optional": false
+   },
+   {
+    "name": "DO_API_URL",
+    "description": "The URL of the API",
+    "optional": true
+   },
+   {
+    "name": "DO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dinahosting",
+  "name": "Dinahosting",
+  "url": "https://go-acme.github.io/lego/dns/dinahosting/",
+  "fields": [
+   {
+    "name": "DINAHOSTING_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "DINAHOSTING_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "DINAHOSTING_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "directadmin",
+  "name": "DirectAdmin",
+  "url": "https://go-acme.github.io/lego/dns/directadmin/",
+  "fields": [
+   {
+    "name": "DIRECTADMIN_API_URL",
+    "description": "URL of the API",
+    "optional": false
+   },
+   {
+    "name": "DIRECTADMIN_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "DIRECTADMIN_USERNAME",
+    "description": "API username",
+    "optional": false
+   },
+   {
+    "name": "DIRECTADMIN_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "DIRECTADMIN_ZONE_NAME",
+    "description": "Zone name used to add the TXT record",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dnsmadeeasy",
+  "name": "DNS Made Easy",
+  "url": "https://go-acme.github.io/lego/dns/dnsmadeeasy/",
+  "fields": [
+   {
+    "name": "DNSMADEEASY_API_KEY",
+    "description": "The API key",
+    "optional": false
+   },
+   {
+    "name": "DNSMADEEASY_API_SECRET",
+    "description": "The API Secret key",
+    "optional": false
+   },
+   {
+    "name": "DNSMADEEASY_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "DNSMADEEASY_SANDBOX",
+    "description": "Activate the sandbox (boolean)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dnsupdate",
+  "name": "DNS Update (RFC2136)",
+  "url": "https://go-acme.github.io/lego/dns/dnsupdate/",
+  "fields": [
+   {
+    "name": "DNSUPDATE_NAMESERVER",
+    "description": "Network address in the form \"host\" or \"host:port\"",
+    "optional": false
+   },
+   {
+    "name": "DNSUPDATE_DNS_TIMEOUT",
+    "description": "API request timeout in seconds (Default: 10)",
+    "optional": true
+   },
+   {
+    "name": "DNSUPDATE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "DNSUPDATE_TSIG_ALGORITHM",
+    "description": "TSIG algorithm. See [miekg/dns#tsig.go](https://github.com/miekg/dns/blob/master/tsig.go) for supported values. To disable TSIG authentication, leave the DNSUPDATE_TSIG_KEY or DNSUPDATE_TSIG_SECRET variables unset.",
+    "optional": true
+   },
+   {
+    "name": "DNSUPDATE_TSIG_FILE",
+    "description": "Path to a key file generated by tsig-keygen",
+    "optional": true
+   },
+   {
+    "name": "DNSUPDATE_TSIG_GSS_KEYTAB_FILE",
+    "description": "Path to Kerberos keytab file. The TSIG algorithm must be gss-tsig..",
+    "optional": true
+   },
+   {
+    "name": "DNSUPDATE_TSIG_GSS_PASSWORD",
+    "description": "Kerberos password. The TSIG algorithm must be gss-tsig..",
+    "optional": true
+   },
+   {
+    "name": "DNSUPDATE_TSIG_GSS_REALM",
+    "description": "Kerberos realm. The TSIG algorithm must be gss-tsig..",
+    "optional": true
+   },
+   {
+    "name": "DNSUPDATE_TSIG_GSS_USERNAME",
+    "description": "Kerberos username. The TSIG algorithm must be gss-tsig..",
+    "optional": true
+   },
+   {
+    "name": "DNSUPDATE_TSIG_KEY",
+    "description": "Name of the secret key as defined in DNS server configuration. To disable TSIG authentication, leave the DNSUPDATE_TSIG_KEY variable unset.",
+    "optional": true
+   },
+   {
+    "name": "DNSUPDATE_TSIG_SECRET",
+    "description": "Secret key payload. To disable TSIG authentication, leave the DNSUPDATE_TSIG_SECRET variable unset.",
+    "optional": true
+   },
+   {
+    "name": "DNSUPDATE_ZONES",
+    "description": "List of potential zones (separated by commas)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dnsla",
+  "name": "dns.la",
+  "url": "https://go-acme.github.io/lego/dns/dnsla/",
+  "fields": [
+   {
+    "name": "DNSLA_API_ID",
+    "description": "API ID",
+    "optional": false
+   },
+   {
+    "name": "DNSLA_API_SECRET",
+    "description": "API secret",
+    "optional": false
+   },
+   {
+    "name": "DNSLA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dnsservices",
+  "name": "DNS.services",
+  "url": "https://go-acme.github.io/lego/dns/dnsservices/",
+  "fields": [
+   {
+    "name": "DNSSERVICES_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "DNSSERVICES_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "DNSSERVICES_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dnscale",
+  "name": "DNScale",
+  "url": "https://go-acme.github.io/lego/dns/dnscale/",
+  "fields": [
+   {
+    "name": "DNSCALE_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "DNSCALE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dnsexit",
+  "name": "DNSExit",
+  "url": "https://go-acme.github.io/lego/dns/dnsexit/",
+  "fields": [
+   {
+    "name": "DNSEXIT_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "DNSEXIT_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dnshomede",
+  "name": "dnsHome.de",
+  "url": "https://go-acme.github.io/lego/dns/dnshomede/",
+  "fields": [
+   {
+    "name": "DNSHOMEDE_CREDENTIALS",
+    "description": "Comma-separated list of domain:password credential pairs",
+    "optional": false
+   },
+   {
+    "name": "DNSHOMEDE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 2)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dnsimple",
+  "name": "DNSimple",
+  "url": "https://go-acme.github.io/lego/dns/dnsimple/",
+  "fields": [
+   {
+    "name": "DNSIMPLE_OAUTH_TOKEN",
+    "description": "OAuth token",
+    "optional": false
+   },
+   {
+    "name": "DNSIMPLE_BASE_URL",
+    "description": "API endpoint URL",
+    "optional": true
+   },
+   {
+    "name": "DNSIMPLE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dnsmint",
+  "name": "DNSMint",
+  "url": "https://go-acme.github.io/lego/dns/dnsmint/",
+  "fields": [
+   {
+    "name": "DNSMINT_API_KEY",
+    "description": "API key with the dns01:write scope",
+    "optional": false
+   },
+   {
+    "name": "DNSMINT_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "domainchief",
+  "name": "Domain Chief",
+  "url": "https://go-acme.github.io/lego/dns/domainchief/",
+  "fields": [
+   {
+    "name": "DOMAINCHIEF_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "DOMAINCHIEF_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   },
+   {
+    "name": "DOMAINCHIEF_TEAM_SLUG",
+    "description": "Team slug",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dode",
+  "name": "Domain Offensive (do.de)",
+  "url": "https://go-acme.github.io/lego/dns/dode/",
+  "fields": [
+   {
+    "name": "DODE_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "DODE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "domainmr",
+  "name": "Domain.MR",
+  "url": "https://go-acme.github.io/lego/dns/domainmr/",
+  "fields": [
+   {
+    "name": "DOMAINMR_LOGIN",
+    "description": "Login",
+    "optional": false
+   },
+   {
+    "name": "DOMAINMR_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "DOMAINMR_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "domeneshop",
+  "name": "Domeneshop",
+  "url": "https://go-acme.github.io/lego/dns/domeneshop/",
+  "fields": [
+   {
+    "name": "DOMENESHOP_API_SECRET",
+    "description": "API secret",
+    "optional": false
+   },
+   {
+    "name": "DOMENESHOP_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "DOMENESHOP_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dondominio",
+  "name": "DonDominio/MrDomain",
+  "url": "https://go-acme.github.io/lego/dns/dondominio/",
+  "fields": [
+   {
+    "name": "DONDOMINIO_API_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "DONDOMINIO_API_USER",
+    "description": "API user",
+    "optional": false
+   },
+   {
+    "name": "DONDOMINIO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 600)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dreamhost",
+  "name": "DreamHost",
+  "url": "https://go-acme.github.io/lego/dns/dreamhost/",
+  "fields": [
+   {
+    "name": "DREAMHOST_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "DREAMHOST_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 3600)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "duckdns",
+  "name": "Duck DNS",
+  "url": "https://go-acme.github.io/lego/dns/duckdns/",
+  "fields": [
+   {
+    "name": "DUCKDNS_TOKEN",
+    "description": "Account token",
+    "optional": false
+   },
+   {
+    "name": "DUCKDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dyn",
+  "name": "Dyn",
+  "url": "https://go-acme.github.io/lego/dns/dyn/",
+  "fields": [
+   {
+    "name": "DYN_CUSTOMER_NAME",
+    "description": "Customer name",
+    "optional": false
+   },
+   {
+    "name": "DYN_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "DYN_USER_NAME",
+    "description": "User name",
+    "optional": false
+   },
+   {
+    "name": "DYN_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dynadot",
+  "name": "Dynadot",
+  "url": "https://go-acme.github.io/lego/dns/dynadot/",
+  "fields": [
+   {
+    "name": "DYNADOT_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "DYNADOT_API_SECRET",
+    "description": "API secret",
+    "optional": false
+   },
+   {
+    "name": "DYNADOT_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dyndnsfree",
+  "name": "DynDnsFree.de",
+  "url": "https://go-acme.github.io/lego/dns/dyndnsfree/",
+  "fields": [
+   {
+    "name": "DYNDNSFREE_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "DYNDNSFREE_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "DYNDNSFREE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "dynu",
+  "name": "Dynu",
+  "url": "https://go-acme.github.io/lego/dns/dynu/",
+  "fields": [
+   {
+    "name": "DYNU_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "DYNU_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 180)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "easydns",
+  "name": "EasyDNS",
+  "url": "https://go-acme.github.io/lego/dns/easydns/",
+  "fields": [
+   {
+    "name": "EASYDNS_KEY",
+    "description": "API Key",
+    "optional": false
+   },
+   {
+    "name": "EASYDNS_TOKEN",
+    "description": "API Token",
+    "optional": false
+   },
+   {
+    "name": "EASYDNS_ENDPOINT",
+    "description": "The endpoint URL of the API Server",
+    "optional": true
+   },
+   {
+    "name": "EASYDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "edgecdnx",
+  "name": "EdgeCDN-X",
+  "url": "https://go-acme.github.io/lego/dns/edgecdnx/",
+  "fields": [
+   {
+    "name": "EDGECDNX_API_KEY",
+    "description": "Project-scoped API key with Zone read and update permissions",
+    "optional": false
+   },
+   {
+    "name": "EDGECDNX_PROJECT_ID",
+    "description": "Project resource ID",
+    "optional": false
+   },
+   {
+    "name": "EDGECDNX_API_URL",
+    "description": "API base URL (Default: https://api.edgecdnx.com)",
+    "optional": true
+   },
+   {
+    "name": "EDGECDNX_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "edgecenter",
+  "name": "EdgeCenter",
+  "url": "https://go-acme.github.io/lego/dns/edgecenter/",
+  "fields": [
+   {
+    "name": "EDGECENTER_PERMANENT_API_TOKEN",
+    "description": "Permanent API token (https://edgecenter.ru/blog/permanent-api-token-explained/)",
+    "optional": false
+   },
+   {
+    "name": "EDGECENTER_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 360)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "efficientip",
+  "name": "Efficient IP",
+  "url": "https://go-acme.github.io/lego/dns/efficientip/",
+  "fields": [
+   {
+    "name": "EFFICIENTIP_DNS_NAME",
+    "description": "DNS name (ex: dns.smart)",
+    "optional": false
+   },
+   {
+    "name": "EFFICIENTIP_HOSTNAME",
+    "description": "Hostname (ex: foo.example.com)",
+    "optional": false
+   },
+   {
+    "name": "EFFICIENTIP_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "EFFICIENTIP_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "EFFICIENTIP_INSECURE_SKIP_VERIFY",
+    "description": "Whether or not to verify EfficientIP API certificate",
+    "optional": true
+   },
+   {
+    "name": "EFFICIENTIP_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "EFFICIENTIP_VIEW_NAME",
+    "description": "View name (ex: external)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "epik",
+  "name": "Epik",
+  "url": "https://go-acme.github.io/lego/dns/epik/",
+  "fields": [
+   {
+    "name": "EPIK_SIGNATURE",
+    "description": "Epik API signature (https://registrar.epik.com/account/api-settings/)",
+    "optional": false
+   },
+   {
+    "name": "EPIK_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "eurodns",
+  "name": "EuroDNS",
+  "url": "https://go-acme.github.io/lego/dns/eurodns/",
+  "fields": [
+   {
+    "name": "EURODNS_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "EURODNS_APP_ID",
+    "description": "Application ID",
+    "optional": false
+   },
+   {
+    "name": "EURODNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "euserv",
+  "name": "EUserv",
+  "url": "https://go-acme.github.io/lego/dns/euserv/",
+  "fields": [
+   {
+    "name": "EUSERV_EMAIL",
+    "description": "The customer email address. You can also use the customer id instead.",
+    "optional": false
+   },
+   {
+    "name": "EUSERV_ORDER_ID",
+    "description": "The order ID of the API contract that you want to use for this login session.",
+    "optional": false
+   },
+   {
+    "name": "EUSERV_PASSWORD",
+    "description": "The customer account password.",
+    "optional": false
+   },
+   {
+    "name": "EUSERV_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 360)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "excedo",
+  "name": "Excedo",
+  "url": "https://go-acme.github.io/lego/dns/excedo/",
+  "fields": [
+   {
+    "name": "EXCEDO_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "EXCEDO_API_URL",
+    "description": "API base URL",
+    "optional": false
+   },
+   {
+    "name": "EXCEDO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 600)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "exoscale",
+  "name": "Exoscale",
+  "url": "https://go-acme.github.io/lego/dns/exoscale/",
+  "fields": [
+   {
+    "name": "EXOSCALE_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "EXOSCALE_API_SECRET",
+    "description": "API secret",
+    "optional": false
+   },
+   {
+    "name": "EXOSCALE_ENDPOINT",
+    "description": "API endpoint URL",
+    "optional": true
+   },
+   {
+    "name": "EXOSCALE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "f5xc",
+  "name": "F5 XC",
+  "url": "https://go-acme.github.io/lego/dns/f5xc/",
+  "fields": [
+   {
+    "name": "F5XC_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "F5XC_GROUP_NAME",
+    "description": "Group name",
+    "optional": false
+   },
+   {
+    "name": "F5XC_TENANT_NAME",
+    "description": "XC Tenant shortname",
+    "optional": false
+   },
+   {
+    "name": "F5XC_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "F5XC_SERVER",
+    "description": "Server domain (Default: console.ves.volterra.io)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "feno",
+  "name": "FENO",
+  "url": "https://go-acme.github.io/lego/dns/feno/",
+  "fields": [
+   {
+    "name": "FENO_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "FENO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "fornex",
+  "name": "Fornex",
+  "url": "https://go-acme.github.io/lego/dns/fornex/",
+  "fields": [
+   {
+    "name": "FORNEX_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "FORNEX_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "freemyip",
+  "name": "freemyip.com",
+  "url": "https://go-acme.github.io/lego/dns/freemyip/",
+  "fields": [
+   {
+    "name": "FREEMYIP_TOKEN",
+    "description": "Account token",
+    "optional": false
+   },
+   {
+    "name": "FREEMYIP_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "namesurfer",
+  "name": "FusionLayer NameSurfer",
+  "url": "https://go-acme.github.io/lego/dns/namesurfer/",
+  "fields": [
+   {
+    "name": "NAMESURFER_API_KEY",
+    "description": "API key name",
+    "optional": false
+   },
+   {
+    "name": "NAMESURFER_API_SECRET",
+    "description": "API secret",
+    "optional": false
+   },
+   {
+    "name": "NAMESURFER_BASE_URL",
+    "description": "The base URL of NameSurfer API (jsonrpc10) endpoint URL (e.g., https://foo.example.com:8443/API/NSService_10)",
+    "optional": false
+   },
+   {
+    "name": "NAMESURFER_INSECURE_SKIP_VERIFY",
+    "description": "Whether to verify the API certificate",
+    "optional": true
+   },
+   {
+    "name": "NAMESURFER_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   },
+   {
+    "name": "NAMESURFER_VIEW",
+    "description": "DNS view name (optional, default: empty string)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "gcore",
+  "name": "G-Core",
+  "url": "https://go-acme.github.io/lego/dns/gcore/",
+  "fields": [
+   {
+    "name": "GCORE_PERMANENT_API_TOKEN",
+    "description": "Permanent API token (https://gcore.com/blog/permanent-api-token-explained/)",
+    "optional": false
+   },
+   {
+    "name": "GCORE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 360)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ghostingcz",
+  "name": "G-Hosting",
+  "url": "https://go-acme.github.io/lego/dns/ghostingcz/",
+  "fields": [
+   {
+    "name": "GHOSTINGCZ_LOGIN",
+    "description": "Login",
+    "optional": false
+   },
+   {
+    "name": "GHOSTINGCZ_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "GHOSTINGCZ_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ghostingrs",
+  "name": "G-Hosting Serbia",
+  "url": "https://go-acme.github.io/lego/dns/ghostingrs/",
+  "fields": [
+   {
+    "name": "GHOSTINGRS_LOGIN",
+    "description": "Login",
+    "optional": false
+   },
+   {
+    "name": "GHOSTINGRS_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "GHOSTINGRS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "gandi",
+  "name": "Gandi",
+  "url": "https://go-acme.github.io/lego/dns/gandi/",
+  "fields": [
+   {
+    "name": "GANDI_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "GANDI_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 2400)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "gandiv5",
+  "name": "Gandi Live DNS (v5)",
+  "url": "https://go-acme.github.io/lego/dns/gandiv5/",
+  "fields": [
+   {
+    "name": "GANDIV5_API_KEY",
+    "description": "API key (Deprecated)",
+    "optional": false
+   },
+   {
+    "name": "GANDIV5_PERSONAL_ACCESS_TOKEN",
+    "description": "Personal Access Token",
+    "optional": false
+   },
+   {
+    "name": "GANDIV5_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 1200)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "gehirn",
+  "name": "Gehirn",
+  "url": "https://go-acme.github.io/lego/dns/gehirn/",
+  "fields": [
+   {
+    "name": "GEHIRN_TOKEN_ID",
+    "description": "Token ID",
+    "optional": false
+   },
+   {
+    "name": "GEHIRN_TOKEN_SECRET",
+    "description": "Token secret",
+    "optional": false
+   },
+   {
+    "name": "GEHIRN_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "gigahostno",
+  "name": "Gigahost.no",
+  "url": "https://go-acme.github.io/lego/dns/gigahostno/",
+  "fields": [
+   {
+    "name": "GIGAHOSTNO_API_KEY",
+    "description": "API key (optionnal of GIGAHOSTNO_USERNAME and GIGAHOSTNO_PASSWORD are defined)",
+    "optional": false
+   },
+   {
+    "name": "GIGAHOSTNO_PASSWORD",
+    "description": "Password (optional if GIGAHOSTNO_API_KEY is defined)",
+    "optional": false
+   },
+   {
+    "name": "GIGAHOSTNO_USERNAME",
+    "description": "Username (optional if GIGAHOSTNO_API_KEY is defined)",
+    "optional": false
+   },
+   {
+    "name": "GIGAHOSTNO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "GIGAHOSTNO_SECRET",
+    "description": "TOTP secret (Only usable with username/password)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "glesys",
+  "name": "Glesys",
+  "url": "https://go-acme.github.io/lego/dns/glesys/",
+  "fields": [
+   {
+    "name": "GLESYS_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "GLESYS_API_USER",
+    "description": "API user",
+    "optional": false
+   },
+   {
+    "name": "GLESYS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 1200)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "gname",
+  "name": "Gname",
+  "url": "https://go-acme.github.io/lego/dns/gname/",
+  "fields": [
+   {
+    "name": "GNAME_APP_ID",
+    "description": "App ID",
+    "optional": false
+   },
+   {
+    "name": "GNAME_APP_KEY",
+    "description": "App key",
+    "optional": false
+   },
+   {
+    "name": "GNAME_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "godaddy",
+  "name": "Go Daddy (DEPRECATED)",
+  "url": "https://go-acme.github.io/lego/dns/godaddy/",
+  "fields": [
+   {
+    "name": "GODADDY_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "GODADDY_API_SECRET",
+    "description": "API secret",
+    "optional": false
+   },
+   {
+    "name": "GODADDY_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "godaddyv3",
+  "name": "Go Daddy v3",
+  "url": "https://go-acme.github.io/lego/dns/godaddyv3/",
+  "fields": [
+   {
+    "name": "GODADDYV3_PERSONAL_ACCESS_TOKEN",
+    "description": "Personal Access Token (PAT)",
+    "optional": false
+   },
+   {
+    "name": "GODADDYV3_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "gcloud",
+  "name": "Google Cloud",
+  "url": "https://go-acme.github.io/lego/dns/gcloud/",
+  "fields": [
+   {
+    "name": "Application Default Credentials",
+    "description": "[Documentation](https://cloud.google.com/docs/authentication/production#providing_credentials_to_your_application)",
+    "optional": false
+   },
+   {
+    "name": "GCE_PROJECT",
+    "description": "Project name (by default, the project name is auto-detected by using the metadata service)",
+    "optional": false
+   },
+   {
+    "name": "GCE_SERVICE_ACCOUNT",
+    "description": "Account",
+    "optional": false
+   },
+   {
+    "name": "GCE_SERVICE_ACCOUNT_FILE",
+    "description": "Account file path",
+    "optional": false
+   },
+   {
+    "name": "GCE_ACCESS_TOKEN",
+    "description": "The OAuth2 access token used by the client to authenticate against the Google Cloud API.",
+    "optional": true
+   },
+   {
+    "name": "GCE_ALLOW_PRIVATE_ZONE",
+    "description": "Allows requested domain to be in private DNS zone, works only with a private ACME server (by default: false)",
+    "optional": true
+   },
+   {
+    "name": "GCE_IMPERSONATE_SERVICE_ACCOUNT",
+    "description": "Service account email to impersonate",
+    "optional": true
+   },
+   {
+    "name": "GCE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 180)",
+    "optional": true
+   },
+   {
+    "name": "GCE_ZONE_ID",
+    "description": "Allows to skip the automatic detection of the zone",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "gravity",
+  "name": "Gravity",
+  "url": "https://go-acme.github.io/lego/dns/gravity/",
+  "fields": [
+   {
+    "name": "GRAVITY_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "GRAVITY_SERVER_URL",
+    "description": "URL of the server",
+    "optional": false
+   },
+   {
+    "name": "GRAVITY_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "GRAVITY_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "gyro",
+  "name": "Gyro",
+  "url": "https://go-acme.github.io/lego/dns/gyro/",
+  "fields": [
+   {
+    "name": "GYRO_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "GYRO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "hetzner",
+  "name": "Hetzner",
+  "url": "https://go-acme.github.io/lego/dns/hetzner/",
+  "fields": [
+   {
+    "name": "HETZNER_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "HETZNER_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "hostingde",
+  "name": "Hosting.de",
+  "url": "https://go-acme.github.io/lego/dns/hostingde/",
+  "fields": [
+   {
+    "name": "HOSTINGDE_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "HOSTINGDE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   },
+   {
+    "name": "HOSTINGDE_ZONE_NAME",
+    "description": "Zone name in ACE format",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "hostingnl",
+  "name": "Hosting.nl",
+  "url": "https://go-acme.github.io/lego/dns/hostingnl/",
+  "fields": [
+   {
+    "name": "HOSTINGNL_API_KEY",
+    "description": "The API key",
+    "optional": false
+   },
+   {
+    "name": "HOSTINGNL_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "hostinger",
+  "name": "Hostinger",
+  "url": "https://go-acme.github.io/lego/dns/hostinger/",
+  "fields": [
+   {
+    "name": "HOSTINGER_API_TOKEN",
+    "description": "API Token",
+    "optional": false
+   },
+   {
+    "name": "HOSTINGER_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "hosttech",
+  "name": "Hosttech",
+  "url": "https://go-acme.github.io/lego/dns/hosttech/",
+  "fields": [
+   {
+    "name": "HOSTTECH_API_KEY",
+    "description": "API login",
+    "optional": false
+   },
+   {
+    "name": "HOSTTECH_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "HOSTTECH_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "hostup",
+  "name": "HostUp",
+  "url": "https://go-acme.github.io/lego/dns/hostup/",
+  "fields": [
+   {
+    "name": "HOSTUP_API_KEY",
+    "description": "API token (required scopes: read:dns, write:dns, read:domains)",
+    "optional": false
+   },
+   {
+    "name": "HOSTUP_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "httpreq",
+  "name": "HTTP request",
+  "url": "https://go-acme.github.io/lego/dns/httpreq/",
+  "fields": [
+   {
+    "name": "HTTPREQ_ENDPOINT",
+    "description": "The URL of the server",
+    "optional": false
+   },
+   {
+    "name": "HTTPREQ_MODE",
+    "description": "RAW, none",
+    "optional": false
+   },
+   {
+    "name": "HTTPREQ_PASSWORD",
+    "description": "Basic authentication password",
+    "optional": true
+   },
+   {
+    "name": "HTTPREQ_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "HTTPREQ_USERNAME",
+    "description": "Basic authentication username",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "httpnet",
+  "name": "http.net",
+  "url": "https://go-acme.github.io/lego/dns/httpnet/",
+  "fields": [
+   {
+    "name": "HTTPNET_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "HTTPNET_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   },
+   {
+    "name": "HTTPNET_ZONE_NAME",
+    "description": "Zone name in ACE format",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "huaweicloud",
+  "name": "Huawei Cloud",
+  "url": "https://go-acme.github.io/lego/dns/huaweicloud/",
+  "fields": [
+   {
+    "name": "HUAWEICLOUD_ACCESS_KEY_ID",
+    "description": "Access key ID",
+    "optional": false
+   },
+   {
+    "name": "HUAWEICLOUD_REGION",
+    "description": "Region",
+    "optional": false
+   },
+   {
+    "name": "HUAWEICLOUD_SECRET_ACCESS_KEY",
+    "description": "Access Key secret",
+    "optional": false
+   },
+   {
+    "name": "HUAWEICLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "hurricane",
+  "name": "Hurricane Electric DNS",
+  "url": "https://go-acme.github.io/lego/dns/hurricane/",
+  "fields": [
+   {
+    "name": "HURRICANE_TOKENS",
+    "description": "TXT record names and tokens",
+    "optional": false
+   },
+   {
+    "name": "HURRICANE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "hyperone",
+  "name": "HyperOne",
+  "url": "https://go-acme.github.io/lego/dns/hyperone/",
+  "fields": [
+   {
+    "name": "HYPERONE_API_URL",
+    "description": "Allows to pass custom API Endpoint to be used in the challenge (default https://api.hyperone.com/v2)",
+    "optional": true
+   },
+   {
+    "name": "HYPERONE_LOCATION_ID",
+    "description": "Specifies location (region) to be used in API calls. (default pl-waw-1)",
+    "optional": true
+   },
+   {
+    "name": "HYPERONE_PASSPORT_LOCATION",
+    "description": "Allows to pass custom passport file location (default ~/.h1/passport.json)",
+    "optional": true
+   },
+   {
+    "name": "HYPERONE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 2)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ibmcloud",
+  "name": "IBM Cloud (SoftLayer)",
+  "url": "https://go-acme.github.io/lego/dns/ibmcloud/",
+  "fields": [
+   {
+    "name": "SOFTLAYER_API_KEY",
+    "description": "Classic Infrastructure API key",
+    "optional": false
+   },
+   {
+    "name": "SOFTLAYER_USERNAME",
+    "description": "Username (IBM Cloud is {accountID}_{emailAddress})",
+    "optional": false
+   },
+   {
+    "name": "SOFTLAYER_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "SOFTLAYER_TIMEOUT",
+    "description": "API request timeout in seconds (Default: 30)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "iijdpf",
+  "name": "IIJ DNS Platform Service",
+  "url": "https://go-acme.github.io/lego/dns/iijdpf/",
+  "fields": [
+   {
+    "name": "IIJ_DPF_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "IIJ_DPF_DPM_SERVICE_CODE",
+    "description": "IIJ Managed DNS Service's service code",
+    "optional": false
+   },
+   {
+    "name": "IIJ_DPF_API_ENDPOINT",
+    "description": "API endpoint URL, defaults to https://api.dns-platform.jp/dpf/v1",
+    "optional": true
+   },
+   {
+    "name": "IIJ_DPF_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 660)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "infoblox",
+  "name": "Infoblox",
+  "url": "https://go-acme.github.io/lego/dns/infoblox/",
+  "fields": [
+   {
+    "name": "INFOBLOX_HOST",
+    "description": "Host URI",
+    "optional": false
+   },
+   {
+    "name": "INFOBLOX_PASSWORD",
+    "description": "Account Password",
+    "optional": false
+   },
+   {
+    "name": "INFOBLOX_USERNAME",
+    "description": "Account Username",
+    "optional": false
+   },
+   {
+    "name": "INFOBLOX_CA_CERTIFICATE",
+    "description": "The path to the CA certificate (PEM encoded)",
+    "optional": true
+   },
+   {
+    "name": "INFOBLOX_DNS_VIEW",
+    "description": "The view for the TXT records (Default: External)",
+    "optional": true
+   },
+   {
+    "name": "INFOBLOX_PORT",
+    "description": "The port for the infoblox grid manager  (Default: 443)",
+    "optional": true
+   },
+   {
+    "name": "INFOBLOX_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "INFOBLOX_SSL_VERIFY",
+    "description": "Whether or not to verify the TLS certificate  (Default: true)",
+    "optional": true
+   },
+   {
+    "name": "INFOBLOX_WAPI_VERSION",
+    "description": "The version of WAPI being used  (Default: 2.11)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "infomaniak",
+  "name": "Infomaniak",
+  "url": "https://go-acme.github.io/lego/dns/infomaniak/",
+  "fields": [
+   {
+    "name": "INFOMANIAK_ACCESS_TOKEN",
+    "description": "Access token",
+    "optional": false
+   },
+   {
+    "name": "INFOMANIAK_ENDPOINT",
+    "description": "API endpoint (default: https://api.infomaniak.com)",
+    "optional": true
+   },
+   {
+    "name": "INFOMANIAK_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "internetbs",
+  "name": "Internet.bs",
+  "url": "https://go-acme.github.io/lego/dns/internetbs/",
+  "fields": [
+   {
+    "name": "INTERNET_BS_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "INTERNET_BS_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "INTERNET_BS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "inwx",
+  "name": "INWX",
+  "url": "https://go-acme.github.io/lego/dns/inwx/",
+  "fields": [
+   {
+    "name": "INWX_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "INWX_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "INWX_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 360)",
+    "optional": true
+   },
+   {
+    "name": "INWX_SANDBOX",
+    "description": "Activate the sandbox (boolean)",
+    "optional": true
+   },
+   {
+    "name": "INWX_SHARED_SECRET",
+    "description": "shared secret related to 2FA",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ionos",
+  "name": "Ionos",
+  "url": "https://go-acme.github.io/lego/dns/ionos/",
+  "fields": [
+   {
+    "name": "IONOS_API_KEY",
+    "description": "API key \u003cprefix\u003e.\u003csecret\u003e https://developer.hosting.ionos.com/docs/getstarted",
+    "optional": false
+   },
+   {
+    "name": "IONOS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 900)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ionoscloud",
+  "name": "Ionos Cloud",
+  "url": "https://go-acme.github.io/lego/dns/ionoscloud/",
+  "fields": [
+   {
+    "name": "IONOSCLOUD_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "IONOSCLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ipv64",
+  "name": "IPv64",
+  "url": "https://go-acme.github.io/lego/dns/ipv64/",
+  "fields": [
+   {
+    "name": "IPV64_API_KEY",
+    "description": "Account API Key",
+    "optional": false
+   },
+   {
+    "name": "IPV64_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ispconfig",
+  "name": "ISPConfig 3",
+  "url": "https://go-acme.github.io/lego/dns/ispconfig/",
+  "fields": [
+   {
+    "name": "ISPCONFIG_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "ISPCONFIG_SERVER_URL",
+    "description": "Server URL",
+    "optional": false
+   },
+   {
+    "name": "ISPCONFIG_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "ISPCONFIG_INSECURE_SKIP_VERIFY",
+    "description": "Whether to verify the API certificate",
+    "optional": true
+   },
+   {
+    "name": "ISPCONFIG_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ispconfigddns",
+  "name": "ISPConfig 3 - Dynamic DNS (DDNS) Module",
+  "url": "https://go-acme.github.io/lego/dns/ispconfigddns/",
+  "fields": [
+   {
+    "name": "ISPCONFIG_DDNS_SERVER_URL",
+    "description": "API server URL (ex: https://panel.example.com:8080)",
+    "optional": false
+   },
+   {
+    "name": "ISPCONFIG_DDNS_TOKEN",
+    "description": "DDNS API token",
+    "optional": false
+   },
+   {
+    "name": "ISPCONFIG_DDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "jdcloud",
+  "name": "JD Cloud",
+  "url": "https://go-acme.github.io/lego/dns/jdcloud/",
+  "fields": [
+   {
+    "name": "JDCLOUD_ACCESS_KEY_ID",
+    "description": "Access key ID",
+    "optional": false
+   },
+   {
+    "name": "JDCLOUD_ACCESS_KEY_SECRET",
+    "description": "Access key secret",
+    "optional": false
+   },
+   {
+    "name": "JDCLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "JDCLOUD_REGION_ID",
+    "description": "Region ID (Default: cn-north-1)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "joker",
+  "name": "Joker",
+  "url": "https://go-acme.github.io/lego/dns/joker/",
+  "fields": [
+   {
+    "name": "JOKER_API_KEY",
+    "description": "API key (only with DMAPI mode)",
+    "optional": false
+   },
+   {
+    "name": "JOKER_API_MODE",
+    "description": "'DMAPI' or 'SVC'. DMAPI is for resellers accounts. (Default: DMAPI)",
+    "optional": false
+   },
+   {
+    "name": "JOKER_PASSWORD",
+    "description": "Joker.com password",
+    "optional": false
+   },
+   {
+    "name": "JOKER_USERNAME",
+    "description": "Joker.com username",
+    "optional": false
+   },
+   {
+    "name": "JOKER_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "acmedns",
+  "name": "Joohoi's ACME-DNS",
+  "url": "https://go-acme.github.io/lego/dns/acmedns/",
+  "fields": [
+   {
+    "name": "ACME_DNS_API_BASE",
+    "description": "The ACME-DNS API address",
+    "optional": false
+   },
+   {
+    "name": "ACME_DNS_STORAGE_BASE_URL",
+    "description": "The ACME-DNS JSON account data server.",
+    "optional": false
+   },
+   {
+    "name": "ACME_DNS_STORAGE_PATH",
+    "description": "The ACME-DNS JSON account data file. A per-domain account will be registered/persisted to this file and used for TXT updates.",
+    "optional": false
+   },
+   {
+    "name": "ACME_DNS_ALLOWLIST",
+    "description": "Source networks using CIDR notation (multiple values should be separated with a comma).",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "katapult",
+  "name": "Katapult",
+  "url": "https://go-acme.github.io/lego/dns/katapult/",
+  "fields": [
+   {
+    "name": "KATAPULT_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "KATAPULT_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "keyhelp",
+  "name": "KeyHelp",
+  "url": "https://go-acme.github.io/lego/dns/keyhelp/",
+  "fields": [
+   {
+    "name": "KEYHELP_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "KEYHELP_BASE_URL",
+    "description": "Server URL",
+    "optional": false
+   },
+   {
+    "name": "KEYHELP_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "leaseweb",
+  "name": "Leaseweb",
+  "url": "https://go-acme.github.io/lego/dns/leaseweb/",
+  "fields": [
+   {
+    "name": "LEASEWEB_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "LEASEWEB_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "liara",
+  "name": "Liara",
+  "url": "https://go-acme.github.io/lego/dns/liara/",
+  "fields": [
+   {
+    "name": "LIARA_API_KEY",
+    "description": "The API key",
+    "optional": false
+   },
+   {
+    "name": "LIARA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "LIARA_TEAM_ID",
+    "description": "The team ID to access services in a team",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "limacity",
+  "name": "Lima-City",
+  "url": "https://go-acme.github.io/lego/dns/limacity/",
+  "fields": [
+   {
+    "name": "LIMACITY_API_KEY",
+    "description": "The API key",
+    "optional": false
+   },
+   {
+    "name": "LIMACITY_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 480)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "linode",
+  "name": "Linode v4",
+  "url": "https://go-acme.github.io/lego/dns/linode/",
+  "fields": [
+   {
+    "name": "LINODE_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "LINODE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "liquidweb",
+  "name": "Liquid Web",
+  "url": "https://go-acme.github.io/lego/dns/liquidweb/",
+  "fields": [
+   {
+    "name": "LWAPI_PASSWORD",
+    "description": "Liquid Web API Password",
+    "optional": false
+   },
+   {
+    "name": "LWAPI_USERNAME",
+    "description": "Liquid Web API Username",
+    "optional": false
+   },
+   {
+    "name": "LWAPI_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   },
+   {
+    "name": "LWAPI_URL",
+    "description": "Liquid Web API endpoint",
+    "optional": true
+   },
+   {
+    "name": "LWAPI_ZONE",
+    "description": "DNS Zone",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "loopia",
+  "name": "Loopia",
+  "url": "https://go-acme.github.io/lego/dns/loopia/",
+  "fields": [
+   {
+    "name": "LOOPIA_API_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "LOOPIA_API_USER",
+    "description": "API username",
+    "optional": false
+   },
+   {
+    "name": "LOOPIA_API_URL",
+    "description": "API endpoint. Ex: https://api.loopia.se/RPCSERV or https://api.loopia.rs/RPCSERV",
+    "optional": true
+   },
+   {
+    "name": "LOOPIA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "luadns",
+  "name": "LuaDNS",
+  "url": "https://go-acme.github.io/lego/dns/luadns/",
+  "fields": [
+   {
+    "name": "LUADNS_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "LUADNS_API_USERNAME",
+    "description": "Username (your email)",
+    "optional": false
+   },
+   {
+    "name": "LUADNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "mailinabox",
+  "name": "Mail-in-a-Box",
+  "url": "https://go-acme.github.io/lego/dns/mailinabox/",
+  "fields": [
+   {
+    "name": "MAILINABOX_BASE_URL",
+    "description": "Base API URL (ex: https://box.example.com)",
+    "optional": false
+   },
+   {
+    "name": "MAILINABOX_EMAIL",
+    "description": "User email",
+    "optional": false
+   },
+   {
+    "name": "MAILINABOX_PASSWORD",
+    "description": "User password",
+    "optional": false
+   },
+   {
+    "name": "MAILINABOX_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "manageengine",
+  "name": "ManageEngine CloudDNS",
+  "url": "https://go-acme.github.io/lego/dns/manageengine/",
+  "fields": [
+   {
+    "name": "MANAGEENGINE_CLIENT_ID",
+    "description": "Client ID",
+    "optional": false
+   },
+   {
+    "name": "MANAGEENGINE_CLIENT_SECRET",
+    "description": "Client Secret",
+    "optional": false
+   },
+   {
+    "name": "MANAGEENGINE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "metaname",
+  "name": "Metaname",
+  "url": "https://go-acme.github.io/lego/dns/metaname/",
+  "fields": [
+   {
+    "name": "METANAME_ACCOUNT_REFERENCE",
+    "description": "The four-digit reference of a Metaname account",
+    "optional": false
+   },
+   {
+    "name": "METANAME_API_KEY",
+    "description": "API Key",
+    "optional": false
+   },
+   {
+    "name": "METANAME_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "metaregistrar",
+  "name": "Metaregistrar",
+  "url": "https://go-acme.github.io/lego/dns/metaregistrar/",
+  "fields": [
+   {
+    "name": "METAREGISTRAR_API_TOKEN",
+    "description": "The API token",
+    "optional": false
+   },
+   {
+    "name": "METAREGISTRAR_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "mijnhost",
+  "name": "mijn.host",
+  "url": "https://go-acme.github.io/lego/dns/mijnhost/",
+  "fields": [
+   {
+    "name": "MIJNHOST_API_KEY",
+    "description": "The API key",
+    "optional": false
+   },
+   {
+    "name": "MIJNHOST_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "mittwald",
+  "name": "Mittwald",
+  "url": "https://go-acme.github.io/lego/dns/mittwald/",
+  "fields": [
+   {
+    "name": "MITTWALD_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "MITTWALD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "muumuu",
+  "name": "Muumuu Domain/ムームードメイン",
+  "url": "https://go-acme.github.io/lego/dns/muumuu/",
+  "fields": [
+   {
+    "name": "MUUMUU_TOKEN",
+    "description": "Token",
+    "optional": false
+   },
+   {
+    "name": "MUUMUU_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "myaddr",
+  "name": "myaddr.{tools,dev,io}",
+  "url": "https://go-acme.github.io/lego/dns/myaddr/",
+  "fields": [
+   {
+    "name": "MYADDR_PRIVATE_KEYS_MAPPING",
+    "description": "Mapping between subdomains and private keys. The format is: \u003csubdomain1\u003e:\u003cprivate_key1\u003e,\u003csubdomain2\u003e:\u003cprivate_key2\u003e,\u003csubdomain3\u003e:\u003cprivate_key3\u003e",
+    "optional": false
+   },
+   {
+    "name": "MYADDR_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "mydnsjp",
+  "name": "MyDNS.jp",
+  "url": "https://go-acme.github.io/lego/dns/mydnsjp/",
+  "fields": [
+   {
+    "name": "MYDNSJP_MASTER_ID",
+    "description": "Master ID",
+    "optional": false
+   },
+   {
+    "name": "MYDNSJP_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "MYDNSJP_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "myra",
+  "name": "Myra",
+  "url": "https://go-acme.github.io/lego/dns/myra/",
+  "fields": [
+   {
+    "name": "MYRA_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "MYRA_API_SECRET",
+    "description": "API secret",
+    "optional": false
+   },
+   {
+    "name": "MYRA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 600)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "mythicbeasts",
+  "name": "MythicBeasts",
+  "url": "https://go-acme.github.io/lego/dns/mythicbeasts/",
+  "fields": [
+   {
+    "name": "MYTHICBEASTS_CLIENT_ID",
+    "description": "Client ID/Username",
+    "optional": false
+   },
+   {
+    "name": "MYTHICBEASTS_CLIENT_SECRET",
+    "description": "Client secret/Password",
+    "optional": false
+   },
+   {
+    "name": "MYTHICBEASTS_API_ENDPOINT",
+    "description": "The endpoint for the API (must implement v2)",
+    "optional": true
+   },
+   {
+    "name": "MYTHICBEASTS_AUTH_API_ENDPOINT",
+    "description": "The endpoint for Mythic Beasts' Authentication",
+    "optional": true
+   },
+   {
+    "name": "MYTHICBEASTS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "namedotcom",
+  "name": "Name.com",
+  "url": "https://go-acme.github.io/lego/dns/namedotcom/",
+  "fields": [
+   {
+    "name": "NAMECOM_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "NAMECOM_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "NAMECOM_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 900)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "namecheap",
+  "name": "Namecheap",
+  "url": "https://go-acme.github.io/lego/dns/namecheap/",
+  "fields": [
+   {
+    "name": "NAMECHEAP_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "NAMECHEAP_API_USER",
+    "description": "API user",
+    "optional": false
+   },
+   {
+    "name": "NAMECHEAP_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 3600)",
+    "optional": true
+   },
+   {
+    "name": "NAMECHEAP_SANDBOX",
+    "description": "Activate the sandbox (boolean)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "nameocean",
+  "name": "NameOcean",
+  "url": "https://go-acme.github.io/lego/dns/nameocean/",
+  "fields": [
+   {
+    "name": "NAMEOCEAN_API_KEY",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "NAMEOCEAN_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "namesilo",
+  "name": "Namesilo",
+  "url": "https://go-acme.github.io/lego/dns/namesilo/",
+  "fields": [
+   {
+    "name": "NAMESILO_API_KEY",
+    "description": "Client ID",
+    "optional": false
+   },
+   {
+    "name": "NAMESILO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60), it is better to set larger than 15 minutes",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "nanelo",
+  "name": "Nanelo",
+  "url": "https://go-acme.github.io/lego/dns/nanelo/",
+  "fields": [
+   {
+    "name": "NANELO_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "NANELO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "nearlyfreespeech",
+  "name": "NearlyFreeSpeech.NET",
+  "url": "https://go-acme.github.io/lego/dns/nearlyfreespeech/",
+  "fields": [
+   {
+    "name": "NEARLYFREESPEECH_API_KEY",
+    "description": "API Key for API requests",
+    "optional": false
+   },
+   {
+    "name": "NEARLYFREESPEECH_LOGIN",
+    "description": "Username for API requests",
+    "optional": false
+   },
+   {
+    "name": "NEARLYFREESPEECH_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "nederhost",
+  "name": "NederHost",
+  "url": "https://go-acme.github.io/lego/dns/nederhost/",
+  "fields": [
+   {
+    "name": "NEDERHOST_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "NEDERHOST_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "neodigit",
+  "name": "Neodigit",
+  "url": "https://go-acme.github.io/lego/dns/neodigit/",
+  "fields": [
+   {
+    "name": "NEODIGIT_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "NEODIGIT_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "netcup",
+  "name": "Netcup (Legacy API)",
+  "url": "https://go-acme.github.io/lego/dns/netcup/",
+  "fields": [
+   {
+    "name": "NETCUP_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "NETCUP_API_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "NETCUP_CUSTOMER_NUMBER",
+    "description": "Customer number",
+    "optional": false
+   },
+   {
+    "name": "NETCUP_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 900)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "netcupv1",
+  "name": "Netcup v1",
+  "url": "https://go-acme.github.io/lego/dns/netcupv1/",
+  "fields": [
+   {
+    "name": "NETCUPV1_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "NETCUPV1_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 900)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "netlify",
+  "name": "Netlify",
+  "url": "https://go-acme.github.io/lego/dns/netlify/",
+  "fields": [
+   {
+    "name": "NETLIFY_TOKEN",
+    "description": "Token",
+    "optional": false
+   },
+   {
+    "name": "NETLIFY_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "netnod",
+  "name": "Netnod",
+  "url": "https://go-acme.github.io/lego/dns/netnod/",
+  "fields": [
+   {
+    "name": "NETNOD_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "NETNOD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "nexdns",
+  "name": "NexDNS",
+  "url": "https://go-acme.github.io/lego/dns/nexdns/",
+  "fields": [
+   {
+    "name": "NEXDNS_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "NEXDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ngenix",
+  "name": "Ngenix",
+  "url": "https://go-acme.github.io/lego/dns/ngenix/",
+  "fields": [
+   {
+    "name": "NGENIX_CUSTOMER_ID",
+    "description": "Customer ID",
+    "optional": false
+   },
+   {
+    "name": "NGENIX_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "NGENIX_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "NGENIX_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 600)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "nicmanager",
+  "name": "Nicmanager",
+  "url": "https://go-acme.github.io/lego/dns/nicmanager/",
+  "fields": [
+   {
+    "name": "NICMANAGER_API_EMAIL",
+    "description": "Email-based login",
+    "optional": false
+   },
+   {
+    "name": "NICMANAGER_API_LOGIN",
+    "description": "Login, used for Username-based login",
+    "optional": false
+   },
+   {
+    "name": "NICMANAGER_API_PASSWORD",
+    "description": "Password, always required",
+    "optional": false
+   },
+   {
+    "name": "NICMANAGER_API_USERNAME",
+    "description": "Username, used for Username-based login",
+    "optional": false
+   },
+   {
+    "name": "NICMANAGER_API_MODE",
+    "description": "mode: 'anycast' or 'zones' (for FreeDNS) (default: 'anycast')",
+    "optional": true
+   },
+   {
+    "name": "NICMANAGER_API_OTP",
+    "description": "TOTP Secret (optional)",
+    "optional": true
+   },
+   {
+    "name": "NICMANAGER_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "nifcloud",
+  "name": "NIFCloud",
+  "url": "https://go-acme.github.io/lego/dns/nifcloud/",
+  "fields": [
+   {
+    "name": "NIFCLOUD_ACCESS_KEY_ID",
+    "description": "Access key",
+    "optional": false
+   },
+   {
+    "name": "NIFCLOUD_SECRET_ACCESS_KEY",
+    "description": "Secret access key",
+    "optional": false
+   },
+   {
+    "name": "NIFCLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "njalla",
+  "name": "Njalla",
+  "url": "https://go-acme.github.io/lego/dns/njalla/",
+  "fields": [
+   {
+    "name": "NJALLA_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "NJALLA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "noderings",
+  "name": "NodeRings",
+  "url": "https://go-acme.github.io/lego/dns/noderings/",
+  "fields": [
+   {
+    "name": "NODERINGS_TOKEN",
+    "description": "Token",
+    "optional": false
+   },
+   {
+    "name": "NODERINGS_ORGANIZATION_ID",
+    "description": "Organization ID",
+    "optional": true
+   },
+   {
+    "name": "NODERINGS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "nodion",
+  "name": "Nodion",
+  "url": "https://go-acme.github.io/lego/dns/nodion/",
+  "fields": [
+   {
+    "name": "NODION_API_TOKEN",
+    "description": "The API token",
+    "optional": false
+   },
+   {
+    "name": "NODION_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "nordname",
+  "name": "NordName",
+  "url": "https://go-acme.github.io/lego/dns/nordname/",
+  "fields": [
+   {
+    "name": "NORDNAME_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "NORDNAME_CUSTOMER_UUID",
+    "description": "UUID of the customer to access.",
+    "optional": true
+   },
+   {
+    "name": "NORDNAME_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "norisnetwork",
+  "name": "Noris Network",
+  "url": "https://go-acme.github.io/lego/dns/norisnetwork/",
+  "fields": [
+   {
+    "name": "NORISNETWORK_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "NORISNETWORK_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ns1",
+  "name": "NS1",
+  "url": "https://go-acme.github.io/lego/dns/ns1/",
+  "fields": [
+   {
+    "name": "NS1_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "NS1_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "octenium",
+  "name": "Octenium",
+  "url": "https://go-acme.github.io/lego/dns/octenium/",
+  "fields": [
+   {
+    "name": "OCTENIUM_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "OCTENIUM_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "omglol",
+  "name": "omg.lol",
+  "url": "https://go-acme.github.io/lego/dns/omglol/",
+  "fields": [
+   {
+    "name": "OMGLOL_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "OMGLOL_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "onlinenet",
+  "name": "Online.net",
+  "url": "https://go-acme.github.io/lego/dns/onlinenet/",
+  "fields": [
+   {
+    "name": "ONLINENET_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "ONLINENET_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 240)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "otc",
+  "name": "Open Telekom Cloud",
+  "url": "https://go-acme.github.io/lego/dns/otc/",
+  "fields": [
+   {
+    "name": "OTC_DOMAIN_NAME",
+    "description": "Domain name",
+    "optional": false
+   },
+   {
+    "name": "OTC_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "OTC_PROJECT_NAME",
+    "description": "Project name",
+    "optional": false
+   },
+   {
+    "name": "OTC_USER_NAME",
+    "description": "User name",
+    "optional": false
+   },
+   {
+    "name": "OTC_IDENTITY_ENDPOINT",
+    "description": "Identity endpoint URL (default: https://iam.eu-de.otc.t-systems.com:443/v3/auth/tokens)",
+    "optional": true
+   },
+   {
+    "name": "OTC_PRIVATE_ZONE",
+    "description": "Set to true to use private zones only (default: use public zones only)",
+    "optional": true
+   },
+   {
+    "name": "OTC_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "openprovider",
+  "name": "Openprovider",
+  "url": "https://go-acme.github.io/lego/dns/openprovider/",
+  "fields": [
+   {
+    "name": "OPENPROVIDER_PASSWORD",
+    "description": "The user's password",
+    "optional": false
+   },
+   {
+    "name": "OPENPROVIDER_USERNAME",
+    "description": "The user's name",
+    "optional": false
+   },
+   {
+    "name": "OPENPROVIDER_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 600)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "opusdns",
+  "name": "OpusDNS",
+  "url": "https://go-acme.github.io/lego/dns/opusdns/",
+  "fields": [
+   {
+    "name": "OPUSDNS_API_KEY",
+    "description": "API key (format: opk_...)",
+    "optional": false
+   },
+   {
+    "name": "OPUSDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "oraclecloud",
+  "name": "Oracle Cloud",
+  "url": "https://go-acme.github.io/lego/dns/oraclecloud/",
+  "fields": [
+   {
+    "name": "OCI_COMPARTMENT_OCID",
+    "description": "Compartment OCID",
+    "optional": false
+   },
+   {
+    "name": "OCI_FINGERPRINT",
+    "description": "Public key fingerprint (ignored if OCI_AUTH_TYPE is not empty)",
+    "optional": false
+   },
+   {
+    "name": "OCI_PRIVATE_KEY_PASSWORD",
+    "description": "Private key password (ignored if OCI_AUTH_TYPE is not empty)",
+    "optional": false
+   },
+   {
+    "name": "OCI_PRIVATE_KEY_PATH",
+    "description": "Private key file (ignored if OCI_AUTH_TYPE is not empty)",
+    "optional": false
+   },
+   {
+    "name": "OCI_REGION",
+    "description": "Region (it can be empty if OCI_AUTH_TYPE is not empty).",
+    "optional": false
+   },
+   {
+    "name": "OCI_TENANCY_OCID",
+    "description": "Tenancy OCID (ignored if OCI_AUTH_TYPE is not empty)",
+    "optional": false
+   },
+   {
+    "name": "OCI_USER_OCID",
+    "description": "User OCID (ignored if OCI_AUTH_TYPE is not empty)",
+    "optional": false
+   },
+   {
+    "name": "OCI_AUTH_TYPE",
+    "description": "Authorization type. Possible values: 'instance_principal', 'user_principal', ''. (Default: '')",
+    "optional": true
+   },
+   {
+    "name": "OCI_CONFIG_FILE",
+    "description": "Path to the configuration file. (only for OCI_AUTH_TYPE=user_principal)",
+    "optional": true
+   },
+   {
+    "name": "OCI_PROFILE",
+    "description": "Profile name. (only for OCI_AUTH_TYPE=user_principal)",
+    "optional": true
+   },
+   {
+    "name": "OCI_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ovh",
+  "name": "OVH",
+  "url": "https://go-acme.github.io/lego/dns/ovh/",
+  "fields": [
+   {
+    "name": "OVH_ACCESS_TOKEN",
+    "description": "Access token",
+    "optional": false
+   },
+   {
+    "name": "OVH_APPLICATION_KEY",
+    "description": "Application key (Application Key authentication)",
+    "optional": false
+   },
+   {
+    "name": "OVH_APPLICATION_SECRET",
+    "description": "Application secret (Application Key authentication)",
+    "optional": false
+   },
+   {
+    "name": "OVH_CLIENT_ID",
+    "description": "Client ID (OAuth2)",
+    "optional": false
+   },
+   {
+    "name": "OVH_CLIENT_SECRET",
+    "description": "Client secret (OAuth2)",
+    "optional": false
+   },
+   {
+    "name": "OVH_CONSUMER_KEY",
+    "description": "Consumer key (Application Key authentication)",
+    "optional": false
+   },
+   {
+    "name": "OVH_ENDPOINT",
+    "description": "Endpoint URL (ovh-eu or ovh-ca)",
+    "optional": false
+   },
+   {
+    "name": "OVH_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "plesk",
+  "name": "plesk.com",
+  "url": "https://go-acme.github.io/lego/dns/plesk/",
+  "fields": [
+   {
+    "name": "PLESK_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "PLESK_SERVER_BASE_URL",
+    "description": "Base URL of the server (ex: https://plesk.myserver.com:8443)",
+    "optional": false
+   },
+   {
+    "name": "PLESK_USERNAME",
+    "description": "API username",
+    "optional": false
+   },
+   {
+    "name": "PLESK_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "pointdns",
+  "name": "PointDNS/PointHQ",
+  "url": "https://go-acme.github.io/lego/dns/pointdns/",
+  "fields": [
+   {
+    "name": "POINTDNS_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "POINTDNS_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "POINTDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "porkbun",
+  "name": "Porkbun",
+  "url": "https://go-acme.github.io/lego/dns/porkbun/",
+  "fields": [
+   {
+    "name": "PORKBUN_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "PORKBUN_SECRET_API_KEY",
+    "description": "secret API key",
+    "optional": false
+   },
+   {
+    "name": "PORKBUN_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 600)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "poweradmin",
+  "name": "Poweradmin",
+  "url": "https://go-acme.github.io/lego/dns/poweradmin/",
+  "fields": [
+   {
+    "name": "POWERADMIN_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "POWERADMIN_BASE_URL",
+    "description": "Base URL",
+    "optional": false
+   },
+   {
+    "name": "POWERADMIN_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "pdns",
+  "name": "PowerDNS",
+  "url": "https://go-acme.github.io/lego/dns/pdns/",
+  "fields": [
+   {
+    "name": "PDNS_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "PDNS_API_URL",
+    "description": "API URL",
+    "optional": false
+   },
+   {
+    "name": "PDNS_API_VERSION",
+    "description": "Skip API version autodetection and use the provided version number.",
+    "optional": true
+   },
+   {
+    "name": "PDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   },
+   {
+    "name": "PDNS_SERVER_NAME",
+    "description": "Name of the server in the URL, 'localhost' by default",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "primedns",
+  "name": "PrimeDNS",
+  "url": "https://go-acme.github.io/lego/dns/primedns/",
+  "fields": [
+   {
+    "name": "PRIMEDNS_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "PRIMEDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 180)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "rackspace",
+  "name": "Rackspace",
+  "url": "https://go-acme.github.io/lego/dns/rackspace/",
+  "fields": [
+   {
+    "name": "RACKSPACE_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "RACKSPACE_USER",
+    "description": "API user",
+    "optional": false
+   },
+   {
+    "name": "RACKSPACE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "rage4",
+  "name": "Rage4",
+  "url": "https://go-acme.github.io/lego/dns/rage4/",
+  "fields": [
+   {
+    "name": "RAGE4_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "RAGE4_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "RAGE4_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "rainyun",
+  "name": "Rain Yun/雨云",
+  "url": "https://go-acme.github.io/lego/dns/rainyun/",
+  "fields": [
+   {
+    "name": "RAINYUN_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "RAINYUN_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "rcodezero",
+  "name": "RcodeZero",
+  "url": "https://go-acme.github.io/lego/dns/rcodezero/",
+  "fields": [
+   {
+    "name": "RCODEZERO_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "RCODEZERO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 240)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "regru",
+  "name": "reg.ru",
+  "url": "https://go-acme.github.io/lego/dns/regru/",
+  "fields": [
+   {
+    "name": "REGRU_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "REGRU_USERNAME",
+    "description": "API username",
+    "optional": false
+   },
+   {
+    "name": "REGRU_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "REGRU_TLS_CERT",
+    "description": "authentication certificate",
+    "optional": true
+   },
+   {
+    "name": "REGRU_TLS_KEY",
+    "description": "authentication private key",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "regfish",
+  "name": "Regfish",
+  "url": "https://go-acme.github.io/lego/dns/regfish/",
+  "fields": [
+   {
+    "name": "REGFISH_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "REGFISH_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "regnames",
+  "name": "Regnames",
+  "url": "https://go-acme.github.io/lego/dns/regnames/",
+  "fields": [
+   {
+    "name": "REGNAMES_LOGIN",
+    "description": "Login",
+    "optional": false
+   },
+   {
+    "name": "REGNAMES_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "REGNAMES_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "regtons",
+  "name": "Regtons",
+  "url": "https://go-acme.github.io/lego/dns/regtons/",
+  "fields": [
+   {
+    "name": "REGTONS_LOGIN",
+    "description": "Login (mutuality exclusive with token)",
+    "optional": false
+   },
+   {
+    "name": "REGTONS_PASSWORD",
+    "description": "Password (mutuality exclusive with token)",
+    "optional": false
+   },
+   {
+    "name": "REGTONS_TOKEN",
+    "description": "Token (recommended)",
+    "optional": false
+   },
+   {
+    "name": "REGTONS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "rimuhosting",
+  "name": "RimuHosting",
+  "url": "https://go-acme.github.io/lego/dns/rimuhosting/",
+  "fields": [
+   {
+    "name": "RIMUHOSTING_API_KEY",
+    "description": "User API key",
+    "optional": false
+   },
+   {
+    "name": "RIMUHOSTING_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "nicru",
+  "name": "RU Center",
+  "url": "https://go-acme.github.io/lego/dns/nicru/",
+  "fields": [
+   {
+    "name": "NICRU_PASSWORD",
+    "description": "Password for an account in RU CENTER",
+    "optional": false
+   },
+   {
+    "name": "NICRU_SECRET",
+    "description": "Secret for application in DNS-hosting RU CENTER",
+    "optional": false
+   },
+   {
+    "name": "NICRU_SERVICE_ID",
+    "description": "Service ID for application in DNS-hosting RU CENTER",
+    "optional": false
+   },
+   {
+    "name": "NICRU_USER",
+    "description": "Agreement for an account in RU CENTER",
+    "optional": false
+   },
+   {
+    "name": "NICRU_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 600)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "sakuracloud",
+  "name": "Sakura Cloud",
+  "url": "https://go-acme.github.io/lego/dns/sakuracloud/",
+  "fields": [
+   {
+    "name": "SAKURACLOUD_ACCESS_TOKEN",
+    "description": "Access token",
+    "optional": false
+   },
+   {
+    "name": "SAKURACLOUD_ACCESS_TOKEN_SECRET",
+    "description": "Access token secret",
+    "optional": false
+   },
+   {
+    "name": "SAKURACLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "scaleway",
+  "name": "Scaleway",
+  "url": "https://go-acme.github.io/lego/dns/scaleway/",
+  "fields": [
+   {
+    "name": "SCW_PROJECT_ID",
+    "description": "Project to use (optional)",
+    "optional": false
+   },
+   {
+    "name": "SCW_SECRET_KEY",
+    "description": "Secret key",
+    "optional": false
+   },
+   {
+    "name": "SCW_ACCESS_KEY",
+    "description": "Access key",
+    "optional": true
+   },
+   {
+    "name": "SCW_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "scannet",
+  "name": "ScanNet",
+  "url": "https://go-acme.github.io/lego/dns/scannet/",
+  "fields": [
+   {
+    "name": "SCANNET_CLIENT_ID",
+    "description": "Client ID",
+    "optional": false
+   },
+   {
+    "name": "SCANNET_CLIENT_SECRET",
+    "description": "Client secret",
+    "optional": false
+   },
+   {
+    "name": "SCANNET_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "selectel",
+  "name": "Selectel (DEPRECATED)",
+  "url": "https://go-acme.github.io/lego/dns/selectel/",
+  "fields": [
+   {
+    "name": "SELECTEL_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "SELECTEL_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "selectelv2",
+  "name": "Selectel v2",
+  "url": "https://go-acme.github.io/lego/dns/selectelv2/",
+  "fields": [
+   {
+    "name": "SELECTELV2_ACCOUNT_ID",
+    "description": "Selectel account ID (INT)",
+    "optional": false
+   },
+   {
+    "name": "SELECTELV2_PASSWORD",
+    "description": "Openstack username's password",
+    "optional": false
+   },
+   {
+    "name": "SELECTELV2_PROJECT_ID",
+    "description": "Cloud project ID (UUID)",
+    "optional": false
+   },
+   {
+    "name": "SELECTELV2_USERNAME",
+    "description": "Openstack username",
+    "optional": false
+   },
+   {
+    "name": "SELECTELV2_AUTH_REGION",
+    "description": "Location for auth endpoint like ResellAPI or Keystone (default: 'ru-1')",
+    "optional": true
+   },
+   {
+    "name": "SELECTELV2_AUTH_URL",
+    "description": "Identity endpoint (default: 'https://cloud.api.selcloud.ru/identity/v3/')",
+    "optional": true
+   },
+   {
+    "name": "SELECTELV2_BASE_URL",
+    "description": "API endpoint URL",
+    "optional": true
+   },
+   {
+    "name": "SELECTELV2_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   },
+   {
+    "name": "SELECTELV2_USER_DOMAIN_NAME",
+    "description": "To specify the domain name (account ID) where the user is located. (default: SELECTELV2_ACCOUNT_ID)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "selfhostde",
+  "name": "SelfHost.(de|eu) (DEPRECATED)",
+  "url": "https://go-acme.github.io/lego/dns/selfhostde/",
+  "fields": [
+   {
+    "name": "SELFHOSTDE_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "SELFHOSTDE_RECORDS_MAPPING",
+    "description": "Record IDs mapping with domains (ex: example.com:123:456,example.org:789,foo.example.com:147)",
+    "optional": false
+   },
+   {
+    "name": "SELFHOSTDE_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "SELFHOSTDE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 240)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "selfhostdev2",
+  "name": "SelfHost.(de|eu) v2",
+  "url": "https://go-acme.github.io/lego/dns/selfhostdev2/",
+  "fields": [
+   {
+    "name": "SELFHOSTDEV2_API_KEYS",
+    "description": "API keys mapping with domains (ex: example.com:xx.yy,example.org:ww.zz).",
+    "optional": false
+   },
+   {
+    "name": "SELFHOSTDEV2_RECORDS_MAPPING",
+    "description": "Record IDs mapping with domains (ex: example.com:123:456,example.org:789,foo.example.com:147).",
+    "optional": false
+   },
+   {
+    "name": "SELFHOSTDEV2_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 240)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "servercow",
+  "name": "Servercow",
+  "url": "https://go-acme.github.io/lego/dns/servercow/",
+  "fields": [
+   {
+    "name": "SERVERCOW_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "SERVERCOW_USERNAME",
+    "description": "API username",
+    "optional": false
+   },
+   {
+    "name": "SERVERCOW_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "shellrent",
+  "name": "Shellrent (DEPRECATED)",
+  "url": "https://go-acme.github.io/lego/dns/shellrent/",
+  "fields": [
+   {
+    "name": "SHELLRENT_TOKEN",
+    "description": "Token",
+    "optional": false
+   },
+   {
+    "name": "SHELLRENT_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "SHELLRENT_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "shellrentv3",
+  "name": "Shellrent v3",
+  "url": "https://go-acme.github.io/lego/dns/shellrentv3/",
+  "fields": [
+   {
+    "name": "SHELLRENTV3_CLIENT_ID",
+    "description": "OAuth2 client ID",
+    "optional": false
+   },
+   {
+    "name": "SHELLRENTV3_CLIENT_SECRET",
+    "description": "OAuth2 client secret",
+    "optional": false
+   },
+   {
+    "name": "SHELLRENTV3_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "simply",
+  "name": "Simply.com",
+  "url": "https://go-acme.github.io/lego/dns/simply/",
+  "fields": [
+   {
+    "name": "SIMPLY_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "SIMPLY_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "siteeu",
+  "name": "Site.eu",
+  "url": "https://go-acme.github.io/lego/dns/siteeu/",
+  "fields": [
+   {
+    "name": "SITEEU_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "SITEEU_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "sonic",
+  "name": "Sonic",
+  "url": "https://go-acme.github.io/lego/dns/sonic/",
+  "fields": [
+   {
+    "name": "SONIC_API_KEY",
+    "description": "API Key",
+    "optional": false
+   },
+   {
+    "name": "SONIC_USER_ID",
+    "description": "User ID",
+    "optional": false
+   },
+   {
+    "name": "SONIC_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "spaceship",
+  "name": "Spaceship",
+  "url": "https://go-acme.github.io/lego/dns/spaceship/",
+  "fields": [
+   {
+    "name": "SPACESHIP_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "SPACESHIP_API_SECRET",
+    "description": "API secret",
+    "optional": false
+   },
+   {
+    "name": "SPACESHIP_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "stackpath",
+  "name": "Stackpath (DEPRECATED)",
+  "url": "https://go-acme.github.io/lego/dns/stackpath/",
+  "fields": [
+   {
+    "name": "STACKPATH_CLIENT_ID",
+    "description": "Client ID",
+    "optional": false
+   },
+   {
+    "name": "STACKPATH_CLIENT_SECRET",
+    "description": "Client secret",
+    "optional": false
+   },
+   {
+    "name": "STACKPATH_STACK_ID",
+    "description": "Stack ID",
+    "optional": false
+   },
+   {
+    "name": "STACKPATH_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "stationcz",
+  "name": "Station",
+  "url": "https://go-acme.github.io/lego/dns/stationcz/",
+  "fields": [
+   {
+    "name": "STATIONCZ_LOGIN",
+    "description": "Login",
+    "optional": false
+   },
+   {
+    "name": "STATIONCZ_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "STATIONCZ_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "subreg",
+  "name": "Subreg",
+  "url": "https://go-acme.github.io/lego/dns/subreg/",
+  "fields": [
+   {
+    "name": "SUBREG_LOGIN",
+    "description": "Login (mutuality exclusive with token)",
+    "optional": false
+   },
+   {
+    "name": "SUBREG_PASSWORD",
+    "description": "Password (mutuality exclusive with token)",
+    "optional": false
+   },
+   {
+    "name": "SUBREG_TOKEN",
+    "description": "Token (recommended)",
+    "optional": false
+   },
+   {
+    "name": "SUBREG_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "syse",
+  "name": "Syse",
+  "url": "https://go-acme.github.io/lego/dns/syse/",
+  "fields": [
+   {
+    "name": "SYSE_CREDENTIALS",
+    "description": "Comma-separated list of zone:password credential pairs",
+    "optional": false
+   },
+   {
+    "name": "SYSE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 1200)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "technitium",
+  "name": "Technitium",
+  "url": "https://go-acme.github.io/lego/dns/technitium/",
+  "fields": [
+   {
+    "name": "TECHNITIUM_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "TECHNITIUM_SERVER_BASE_URL",
+    "description": "Server base URL",
+    "optional": false
+   },
+   {
+    "name": "TECHNITIUM_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "tele3",
+  "name": "Tele3",
+  "url": "https://go-acme.github.io/lego/dns/tele3/",
+  "fields": [
+   {
+    "name": "TELE3_KEY",
+    "description": "Key",
+    "optional": false
+   },
+   {
+    "name": "TELE3_SECRET",
+    "description": "Secret",
+    "optional": false
+   },
+   {
+    "name": "TELE3_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "tencentcloud",
+  "name": "Tencent Cloud DNS",
+  "url": "https://go-acme.github.io/lego/dns/tencentcloud/",
+  "fields": [
+   {
+    "name": "TENCENTCLOUD_SECRET_ID",
+    "description": "Access key ID",
+    "optional": false
+   },
+   {
+    "name": "TENCENTCLOUD_SECRET_KEY",
+    "description": "Access Key secret",
+    "optional": false
+   },
+   {
+    "name": "TENCENTCLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "TENCENTCLOUD_REGION",
+    "description": "Region",
+    "optional": true
+   },
+   {
+    "name": "TENCENTCLOUD_SESSION_TOKEN",
+    "description": "Access Key token",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "edgeone",
+  "name": "Tencent EdgeOne",
+  "url": "https://go-acme.github.io/lego/dns/edgeone/",
+  "fields": [
+   {
+    "name": "EDGEONE_SECRET_ID",
+    "description": "Access key ID",
+    "optional": false
+   },
+   {
+    "name": "EDGEONE_SECRET_KEY",
+    "description": "Access Key secret",
+    "optional": false
+   },
+   {
+    "name": "EDGEONE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 1200)",
+    "optional": true
+   },
+   {
+    "name": "EDGEONE_REGION",
+    "description": "Region",
+    "optional": true
+   },
+   {
+    "name": "EDGEONE_SESSION_TOKEN",
+    "description": "Access Key token",
+    "optional": true
+   },
+   {
+    "name": "EDGEONE_ZONES_MAPPING",
+    "description": "Mapping between DNS zones and site IDs. (ex: 'example.org:id1,example.com:id2')",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "timewebcloud",
+  "name": "Timeweb Cloud",
+  "url": "https://go-acme.github.io/lego/dns/timewebcloud/",
+  "fields": [
+   {
+    "name": "TIMEWEBCLOUD_AUTH_TOKEN",
+    "description": "Authentication token",
+    "optional": false
+   },
+   {
+    "name": "TIMEWEBCLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "tldsafrica",
+  "name": "TLDS.Africa",
+  "url": "https://go-acme.github.io/lego/dns/tldsafrica/",
+  "fields": [
+   {
+    "name": "TLDSAFRICA_LOGIN",
+    "description": "Login",
+    "optional": false
+   },
+   {
+    "name": "TLDSAFRICA_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "TLDSAFRICA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "todaynic",
+  "name": "TodayNIC/时代互联",
+  "url": "https://go-acme.github.io/lego/dns/todaynic/",
+  "fields": [
+   {
+    "name": "TODAYNIC_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "TODAYNIC_AUTH_USER_ID",
+    "description": "account ID",
+    "optional": false
+   },
+   {
+    "name": "TODAYNIC_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "totaluptime",
+  "name": "Total Uptime",
+  "url": "https://go-acme.github.io/lego/dns/totaluptime/",
+  "fields": [
+   {
+    "name": "TOTALUPTIME_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "TOTALUPTIME_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "TOTALUPTIME_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "transip",
+  "name": "TransIP",
+  "url": "https://go-acme.github.io/lego/dns/transip/",
+  "fields": [
+   {
+    "name": "TRANSIP_ACCOUNT_NAME",
+    "description": "Account name",
+    "optional": false
+   },
+   {
+    "name": "TRANSIP_PRIVATE_KEY_PATH",
+    "description": "Private key path",
+    "optional": false
+   },
+   {
+    "name": "TRANSIP_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 600)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ucloud",
+  "name": "UCloud",
+  "url": "https://go-acme.github.io/lego/dns/ucloud/",
+  "fields": [
+   {
+    "name": "UCLOUD_PRIVATE_KEY",
+    "description": "Private key",
+    "optional": false
+   },
+   {
+    "name": "UCLOUD_PUBLIC_KEY",
+    "description": "Public key",
+    "optional": false
+   },
+   {
+    "name": "UCLOUD_PROJECT_ID",
+    "description": "Project ID",
+    "optional": true
+   },
+   {
+    "name": "UCLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "UCLOUD_REGION",
+    "description": "Region",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "ultradns",
+  "name": "Ultradns",
+  "url": "https://go-acme.github.io/lego/dns/ultradns/",
+  "fields": [
+   {
+    "name": "ULTRADNS_PASSWORD",
+    "description": "API Password",
+    "optional": false
+   },
+   {
+    "name": "ULTRADNS_USERNAME",
+    "description": "API Username",
+    "optional": false
+   },
+   {
+    "name": "ULTRADNS_ENDPOINT",
+    "description": "API endpoint URL, defaults to https://api.ultradns.com/",
+    "optional": true
+   },
+   {
+    "name": "ULTRADNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "uniteddomains",
+  "name": "United-Domains",
+  "url": "https://go-acme.github.io/lego/dns/uniteddomains/",
+  "fields": [
+   {
+    "name": "UNITEDDOMAINS_API_KEY",
+    "description": "API key \u003cprefix\u003e.\u003csecret\u003e https://www.united-domains.de/help/faq-article/getting-started-with-the-united-domains-dns-api/",
+    "optional": false
+   },
+   {
+    "name": "UNITEDDOMAINS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 900)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "variomedia",
+  "name": "Variomedia",
+  "url": "https://go-acme.github.io/lego/dns/variomedia/",
+  "fields": [
+   {
+    "name": "VARIOMEDIA_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "VARIOMEDIA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "veesp",
+  "name": "Veesp",
+  "url": "https://go-acme.github.io/lego/dns/veesp/",
+  "fields": [
+   {
+    "name": "VEESP_PASSWORD",
+    "description": "Password",
+    "optional": false
+   },
+   {
+    "name": "VEESP_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "VEESP_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "vegadns",
+  "name": "VegaDNS",
+  "url": "https://go-acme.github.io/lego/dns/vegadns/",
+  "fields": [
+   {
+    "name": "SECRET_VEGADNS_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "SECRET_VEGADNS_SECRET",
+    "description": "API secret",
+    "optional": false
+   },
+   {
+    "name": "VEGADNS_URL",
+    "description": "API endpoint URL",
+    "optional": false
+   },
+   {
+    "name": "VEGADNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 720)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "vercel",
+  "name": "Vercel",
+  "url": "https://go-acme.github.io/lego/dns/vercel/",
+  "fields": [
+   {
+    "name": "VERCEL_API_TOKEN",
+    "description": "Authentication token",
+    "optional": false
+   },
+   {
+    "name": "VERCEL_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   },
+   {
+    "name": "VERCEL_TEAM_ID",
+    "description": "Team ID (ex: team_xxxxxxxxxxxxxxxxxxxxxxxx)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "versio",
+  "name": "Versio.[nl|eu|uk]",
+  "url": "https://go-acme.github.io/lego/dns/versio/",
+  "fields": [
+   {
+    "name": "VERSIO_PASSWORD",
+    "description": "Basic authentication password",
+    "optional": false
+   },
+   {
+    "name": "VERSIO_USERNAME",
+    "description": "Basic authentication username",
+    "optional": false
+   },
+   {
+    "name": "VERSIO_ENDPOINT",
+    "description": "The endpoint URL of the API Server",
+    "optional": true
+   },
+   {
+    "name": "VERSIO_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "vinyldns",
+  "name": "VinylDNS",
+  "url": "https://go-acme.github.io/lego/dns/vinyldns/",
+  "fields": [
+   {
+    "name": "VINYLDNS_ACCESS_KEY",
+    "description": "The VinylDNS API key",
+    "optional": false
+   },
+   {
+    "name": "VINYLDNS_HOST",
+    "description": "The VinylDNS API URL",
+    "optional": false
+   },
+   {
+    "name": "VINYLDNS_SECRET_KEY",
+    "description": "The VinylDNS API Secret key",
+    "optional": false
+   },
+   {
+    "name": "VINYLDNS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   },
+   {
+    "name": "VINYLDNS_QUOTE_VALUE",
+    "description": "Adds quotes around the TXT record value (Default: false)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "virtualname",
+  "name": "Virtualname",
+  "url": "https://go-acme.github.io/lego/dns/virtualname/",
+  "fields": [
+   {
+    "name": "VIRTUALNAME_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "VIRTUALNAME_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "vkcloud",
+  "name": "VK Cloud",
+  "url": "https://go-acme.github.io/lego/dns/vkcloud/",
+  "fields": [
+   {
+    "name": "VK_CLOUD_PASSWORD",
+    "description": "Password for VK Cloud account",
+    "optional": false
+   },
+   {
+    "name": "VK_CLOUD_PROJECT_ID",
+    "description": "String ID of project in VK Cloud",
+    "optional": false
+   },
+   {
+    "name": "VK_CLOUD_USERNAME",
+    "description": "Email of VK Cloud account",
+    "optional": false
+   },
+   {
+    "name": "VK_CLOUD_DNS_ENDPOINT",
+    "description": "URL of DNS API. Defaults to https://mcs.mail.ru/public-dns but can be changed for usage with private clouds",
+    "optional": true
+   },
+   {
+    "name": "VK_CLOUD_DOMAIN_NAME",
+    "description": "Openstack users domain name. Defaults to users but can be changed for usage with private clouds",
+    "optional": true
+   },
+   {
+    "name": "VK_CLOUD_IDENTITY_ENDPOINT",
+    "description": "URL of OpenStack Auth API, Defaults to https://infra.mail.ru:35357/v3/ but can be changed for usage with private clouds",
+    "optional": true
+   },
+   {
+    "name": "VK_CLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "volcengine",
+  "name": "Volcano Engine/火山引擎",
+  "url": "https://go-acme.github.io/lego/dns/volcengine/",
+  "fields": [
+   {
+    "name": "VOLC_ACCESSKEY",
+    "description": "Access Key ID (AK)",
+    "optional": false
+   },
+   {
+    "name": "VOLC_SECRETKEY",
+    "description": "Secret Access Key (SK)",
+    "optional": false
+   },
+   {
+    "name": "VOLC_HOST",
+    "description": "API host",
+    "optional": true
+   },
+   {
+    "name": "VOLC_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 240)",
+    "optional": true
+   },
+   {
+    "name": "VOLC_REGION",
+    "description": "Region",
+    "optional": true
+   },
+   {
+    "name": "VOLC_SCHEME",
+    "description": "API scheme",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "vscale",
+  "name": "Vscale",
+  "url": "https://go-acme.github.io/lego/dns/vscale/",
+  "fields": [
+   {
+    "name": "VSCALE_API_TOKEN",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "VSCALE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "vultr",
+  "name": "Vultr",
+  "url": "https://go-acme.github.io/lego/dns/vultr/",
+  "fields": [
+   {
+    "name": "VULTR_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "VULTR_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "wannafind",
+  "name": "Wannafind",
+  "url": "https://go-acme.github.io/lego/dns/wannafind/",
+  "fields": [
+   {
+    "name": "WANNAFIND_CLIENT_ID",
+    "description": "Client ID",
+    "optional": false
+   },
+   {
+    "name": "WANNAFIND_CLIENT_SECRET",
+    "description": "Client secret",
+    "optional": false
+   },
+   {
+    "name": "WANNAFIND_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "webglobe",
+  "name": "Webglobe",
+  "url": "https://go-acme.github.io/lego/dns/webglobe/",
+  "fields": [
+   {
+    "name": "WEBGLOBE_API_KEY",
+    "description": "API token",
+    "optional": false
+   },
+   {
+    "name": "WEBGLOBE_LOGIN",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "WEBGLOBE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "webnamesca",
+  "name": "webnames.ca",
+  "url": "https://go-acme.github.io/lego/dns/webnamesca/",
+  "fields": [
+   {
+    "name": "WEBNAMESCA_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "WEBNAMESCA_API_USER",
+    "description": "API username",
+    "optional": false
+   },
+   {
+    "name": "WEBNAMESCA_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "webnamesru",
+  "name": "webnames.ru",
+  "url": "https://go-acme.github.io/lego/dns/webnamesru/",
+  "fields": [
+   {
+    "name": "WEBNAMESRU_API_KEY",
+    "description": "Domain API key",
+    "optional": false
+   },
+   {
+    "name": "WEBNAMESRU_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "websupport",
+  "name": "Websupport",
+  "url": "https://go-acme.github.io/lego/dns/websupport/",
+  "fields": [
+   {
+    "name": "WEBSUPPORT_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "WEBSUPPORT_SECRET",
+    "description": "API secret",
+    "optional": false
+   },
+   {
+    "name": "WEBSUPPORT_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "wedos",
+  "name": "WEDOS",
+  "url": "https://go-acme.github.io/lego/dns/wedos/",
+  "fields": [
+   {
+    "name": "WEDOS_USERNAME",
+    "description": "Username is the same as for the admin account",
+    "optional": false
+   },
+   {
+    "name": "WEDOS_WAPI_PASSWORD",
+    "description": "Password needs to be generated and IP allowed in the admin interface",
+    "optional": false
+   },
+   {
+    "name": "WEDOS_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 600)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "westcn",
+  "name": "West.cn/西部数码",
+  "url": "https://go-acme.github.io/lego/dns/westcn/",
+  "fields": [
+   {
+    "name": "WESTCN_PASSWORD",
+    "description": "API password",
+    "optional": false
+   },
+   {
+    "name": "WESTCN_USERNAME",
+    "description": "Username",
+    "optional": false
+   },
+   {
+    "name": "WESTCN_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 120)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "xinnet",
+  "name": "Xinnet",
+  "url": "https://go-acme.github.io/lego/dns/xinnet/",
+  "fields": [
+   {
+    "name": "XINNET_AGENT_ID",
+    "description": "Agent ID",
+    "optional": false
+   },
+   {
+    "name": "XINNET_SECRET",
+    "description": "Application secret",
+    "optional": false
+   },
+   {
+    "name": "XINNET_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "yandex360",
+  "name": "Yandex 360",
+  "url": "https://go-acme.github.io/lego/dns/yandex360/",
+  "fields": [
+   {
+    "name": "YANDEX360_OAUTH_TOKEN",
+    "description": "The OAuth Token",
+    "optional": false
+   },
+   {
+    "name": "YANDEX360_ORG_ID",
+    "description": "The organization ID",
+    "optional": false
+   },
+   {
+    "name": "YANDEX360_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "yandexcloud",
+  "name": "Yandex Cloud",
+  "url": "https://go-acme.github.io/lego/dns/yandexcloud/",
+  "fields": [
+   {
+    "name": "YANDEX_CLOUD_FOLDER_ID",
+    "description": "The string id of folder (aka project) in Yandex Cloud",
+    "optional": false
+   },
+   {
+    "name": "YANDEX_CLOUD_IAM_TOKEN",
+    "description": "The base64 encoded json which contains information about iam token of service account with dns.admin permissions",
+    "optional": false
+   },
+   {
+    "name": "YANDEX_CLOUD_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "yandex",
+  "name": "Yandex PDD",
+  "url": "https://go-acme.github.io/lego/dns/yandex/",
+  "fields": [
+   {
+    "name": "YANDEX_PDD_TOKEN",
+    "description": "Basic authentication username",
+    "optional": false
+   },
+   {
+    "name": "YANDEX_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "zilore",
+  "name": "Zilore",
+  "url": "https://go-acme.github.io/lego/dns/zilore/",
+  "fields": [
+   {
+    "name": "ZILORE_ACCESS_KEY",
+    "description": "Access key",
+    "optional": false
+   },
+   {
+    "name": "ZILORE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "zoneee",
+  "name": "Zone.ee",
+  "url": "https://go-acme.github.io/lego/dns/zoneee/",
+  "fields": [
+   {
+    "name": "ZONEEE_API_KEY",
+    "description": "API key",
+    "optional": false
+   },
+   {
+    "name": "ZONEEE_API_USER",
+    "description": "API user",
+    "optional": false
+   },
+   {
+    "name": "ZONEEE_ENDPOINT",
+    "description": "API endpoint URL",
+    "optional": true
+   },
+   {
+    "name": "ZONEEE_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 300)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "zoneedit",
+  "name": "ZoneEdit",
+  "url": "https://go-acme.github.io/lego/dns/zoneedit/",
+  "fields": [
+   {
+    "name": "ZONEEDIT_AUTH_TOKEN",
+    "description": "Authentication token",
+    "optional": false
+   },
+   {
+    "name": "ZONEEDIT_USER",
+    "description": "User ID",
+    "optional": false
+   },
+   {
+    "name": "ZONEEDIT_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ },
+ {
+  "code": "zonomi",
+  "name": "Zonomi",
+  "url": "https://go-acme.github.io/lego/dns/zonomi/",
+  "fields": [
+   {
+    "name": "ZONOMI_API_KEY",
+    "description": "User API key",
+    "optional": false
+   },
+   {
+    "name": "ZONOMI_PROPAGATION_TIMEOUT",
+    "description": "Maximum waiting time for DNS propagation in seconds (Default: 60)",
+    "optional": true
+   }
+  ]
+ }
+]

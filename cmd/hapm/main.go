@@ -11,14 +11,18 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/raymondcsirak/hapm/internal/acme"
 	"github.com/raymondcsirak/hapm/internal/api"
 	"github.com/raymondcsirak/hapm/internal/apply"
 	"github.com/raymondcsirak/hapm/internal/config"
@@ -30,10 +34,16 @@ const (
 	database     = "/data/hapm.db"
 	masterSocket = "/run/hapm/master.sock"
 	statsSocket  = "/run/hapm/haproxy.sock"
+	acmeSocket   = "/run/hapm/acme.sock"
 )
 
-// The port for proxy hosts. Domains share it, so it is not configurable.
-const httpPort = 80
+// machine has the settings that do not come from the database. Domains share
+// the two ports, so they are not configurable.
+func machine() config.State {
+	return config.State{HTTPPort: 80, HTTPSPort: 443, IPv6: apply.HasIPv6()}
+}
+
+const letsEncrypt = "https://acme-v02.api.letsencrypt.org/directory"
 
 func main() {
 	log.SetFlags(0)
@@ -49,7 +59,7 @@ func main() {
 	var err error
 	switch command {
 	case "init":
-		err = p.Init(ctx, config.State{HTTPPort: httpPort})
+		err = p.Init(ctx, machine())
 	case "serve":
 		err = serve(ctx, p)
 	case "reset-password":
@@ -63,7 +73,7 @@ func main() {
 }
 
 func serve(ctx context.Context, p *apply.Pipeline) error {
-	db, err := store.Open(ctx, database, httpPort)
+	db, err := store.Open(ctx, database, machine())
 	if err != nil {
 		return err
 	}
@@ -82,7 +92,20 @@ func serve(ctx context.Context, p *apply.Pipeline) error {
 		log.Print("config applied")
 	}
 
-	server := &api.Server{Store: db, Pipeline: p, UI: web.Files()}
+	certificates := acme.New(db, p.Apply, cmp.Or(os.Getenv("HAPM_ACME_DIRECTORY"), letsEncrypt))
+	certificates.DNSServers = strings.Fields(strings.ReplaceAll(os.Getenv("HAPM_DNS_SERVERS"), ",", " "))
+	stopChallenges, err := serveChallenges(certificates)
+	if err != nil {
+		return err
+	}
+	defer stopChallenges()
+	var worker sync.WaitGroup
+	defer worker.Wait() // it may be installing a certificate
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	worker.Go(func() { certificates.Run(ctx) })
+
+	server := &api.Server{Store: db, Pipeline: p, UI: web.Files(), Certificates: certificates}
 	if done, err := db.HasUsers(ctx); err != nil {
 		return err
 	} else if !done {
@@ -113,8 +136,22 @@ func serve(ctx context.Context, p *apply.Pipeline) error {
 	return nil
 }
 
+// serveChallenges answers Let's Encrypt on a socket that HAProxy connects to.
+func serveChallenges(h http.Handler) (stop func(), err error) {
+	if err := os.Remove(acmeSocket); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	l, err := net.Listen("unix", acmeSocket)
+	if err != nil {
+		return nil, err
+	}
+	srv := &http.Server{Handler: h, ReadTimeout: 10 * time.Second}
+	go srv.Serve(l)
+	return func() { srv.Close() }, nil
+}
+
 func resetPassword(ctx context.Context) error {
-	db, err := store.Open(ctx, database, httpPort)
+	db, err := store.Open(ctx, database, machine())
 	if err != nil {
 		return err
 	}

@@ -18,7 +18,9 @@ import (
 
 // check runs "haproxy -c" on a config file.
 func (p *Pipeline) check(ctx context.Context, cfg string) error {
-	out, err := exec.CommandContext(ctx, p.HAProxy, "-c", "-f", cfg).CombinedOutput()
+	cmd := exec.CommandContext(ctx, p.HAProxy, "-c", "-f", cfg)
+	cmd.Env = []string{} // may hold DNS credentials while a certificate is requested
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("haproxy rejected the config: %w\n%s", err, out)
 	}
@@ -55,17 +57,34 @@ func unresolved(ctx context.Context, s config.State) map[string]bool {
 	return failed
 }
 
+// HasIPv6 reports whether this machine can listen on IPv6. HAProxy does not
+// start if it has to and cannot.
+func HasIPv6() bool {
+	l, err := net.Listen("tcp6", "[::]:0")
+	if err != nil {
+		return false
+	}
+	l.Close()
+	return true
+}
+
 // preflight binds and releases each port. "haproxy -c" does not notice a busy
 // port, and a reload that fails on one refuses connections for two seconds.
 func preflight(ports []int) error {
+	networks := []string{"tcp4"}
+	if HasIPv6() {
+		networks = append(networks, "tcp6")
+	}
 	var errs []error
 	for _, port := range ports {
-		l, err := net.Listen("tcp4", fmt.Sprintf(":%d", port))
-		if err != nil {
-			errs = append(errs, fmt.Errorf("port %d is not available: %w", port, err))
-			continue
+		for _, network := range networks {
+			l, err := net.Listen(network, fmt.Sprintf(":%d", port))
+			if err != nil {
+				errs = append(errs, fmt.Errorf("port %d is not available: %w", port, err))
+				break
+			}
+			l.Close()
 		}
-		l.Close()
 	}
 	return errors.Join(errs...)
 }

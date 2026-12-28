@@ -1,9 +1,17 @@
 package api
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -67,12 +75,12 @@ const (
 
 func newServer(t *testing.T, httpPort int, p *apply.Pipeline) *Server {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "hapm.db"), httpPort)
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "hapm.db"), config.State{HTTPPort: httpPort, HTTPSPort: httpPort + 1})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return &Server{Store: db, Pipeline: p, SetupToken: "secret",
+	return &Server{Store: db, Pipeline: p, SetupToken: "secret", Certificates: new(wakes),
 		UI: fstest.MapFS{"index.html": {Data: []byte("the UI")}}}
 }
 
@@ -156,7 +164,7 @@ func startHAProxy(t *testing.T) (*apply.Pipeline, int) {
 	l.Close()
 	dir := t.TempDir()
 	p := &apply.Pipeline{Dir: dir, HAProxy: bin, MasterSocket: filepath.Join(dir, "m.sock"), StatsSocket: "/run/hapm/haproxy.sock"}
-	if err := p.Init(t.Context(), config.State{HTTPPort: port}); err != nil {
+	if err := p.Init(t.Context(), config.State{HTTPPort: port, HTTPSPort: port + 1}); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(bin, "-W", "-S", p.MasterSocket, "-f", filepath.Join(dir, "current", "haproxy.cfg"))
@@ -273,4 +281,127 @@ func TestHostsAndBackends(t *testing.T) {
 	if got := c.do(200, "GET", "/status", ""); !strings.Contains(got, `"backend_id":1,"servers":[{"address":"127.0.0.1"`) {
 		t.Errorf("status: %s", got)
 	}
+}
+
+type wakes int
+
+func (w *wakes) Wake() { *w++ }
+
+func TestCertificates(t *testing.T) {
+	p, port := startHAProxy(t)
+	s := newServer(t, port, p)
+	var woken wakes
+	s.Certificates = &woken
+	c := newCaller(t, s)
+	c.do(200, "POST", "/setup", setupBody)
+	served := func(name string) string {
+		conn, err := tls.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port+1), &tls.Config{ServerName: name, InsecureSkipVerify: true})
+		if err != nil {
+			return err.Error()
+		}
+		defer conn.Close()
+		return conn.ConnectionState().PeerCertificates[0].Subject.CommonName
+	}
+	upload := func(name string, domains ...string) string {
+		chain, key := selfSigned(t, name, domains...)
+		body, _ := json.Marshal(uploaded{chain, key})
+		return string(body)
+	}
+	backend := fmt.Sprintf(`"backend": {"name": "App", "servers": [{"address": "127.0.0.1", "port": %d}]}`, upstream(t, "app"))
+
+	// Uploaded.
+	c.do(422, "POST", "/certificates/upload", `{"certificate": "x", "private_key": "y"}`)
+	got := c.do(200, "POST", "/certificates/upload", upload("first", "a.test", "*.a.test"))
+	if !strings.Contains(got, `"status":"active"`) || !strings.Contains(got, `"domains":["a.test","*.a.test"]`) {
+		t.Errorf("uploaded: %s", got)
+	}
+	c.do(422, "POST", "/hosts", `{"domains": ["b.test"], "certificate_id": 1, `+backend+`}`)
+	c.do(422, "POST", "/hosts", `{"domains": ["a.test"], "certificate_id": 9, `+backend+`}`)
+	c.do(200, "POST", "/hosts", `{"domains": ["a.test", "x.a.test"], "certificate_id": 1, "force_https": true, `+backend+`}`)
+	if got := served("a.test"); got != "first" {
+		t.Errorf("served %s", got)
+	}
+	c.do(422, "PUT", "/certificates/1/upload", upload("other", "other.test"))
+	c.do(200, "PUT", "/certificates/1/upload", upload("second", "*.a.test", "a.test"))
+	if got := served("x.a.test"); got != "second" {
+		t.Errorf("served %s after the replacement", got)
+	}
+	if got := c.do(409, "DELETE", "/certificates/1", ""); !strings.Contains(got, "a.test") {
+		t.Errorf("the error does not say who uses the certificate: %s", got)
+	}
+
+	// Automatic, together with a host. Nothing works on it in this test.
+	c.do(422, "POST", "/hosts", `{"domains": ["*.b.test"], "certificate": {"challenge": "http-01"}, "backend_id": 1}`)
+	c.do(422, "POST", "/hosts", `{"domains": ["b.test"], "certificate": {"challenge": "dns-01", "dns_credential_id": 5}, "backend_id": 1}`)
+	woken = 0
+	c.do(200, "POST", "/hosts", `{"domains": ["B.test"], "certificate": {"challenge": "http-01"}, "force_https": true, "backend_id": 1}`)
+	if woken != 1 {
+		t.Error("nobody requests the certificate")
+	}
+	if got := visit(port, "b.test"); got != "app" {
+		t.Errorf("a host must work while it waits for its certificate, got %s", got)
+	}
+	if got := c.do(200, "GET", "/certificates", ""); !strings.Contains(got, `"id":2,"source":"acme","domains":["b.test"]`) || !strings.Contains(got, `"status":"pending"`) {
+		t.Errorf("certificates: %s", got)
+	}
+	c.do(409, "PUT", "/certificates/2/upload", upload("x", "b.test"))
+	c.do(409, "POST", "/certificates/2/retry", "")
+	if err := s.Store.SetCertificateError(t.Context(), 2, "no luck", 3, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.do(200, "GET", "/certificates", ""); !strings.Contains(got, `"error":"no luck"`) || !strings.Contains(got, `"status":"failed"`) {
+		t.Errorf("certificates: %s", got)
+	}
+	c.do(204, "POST", "/certificates/2/retry", "")
+
+	// Rolling back does not bring back an old certificate.
+	c.do(204, "POST", "/applies/2/rollback", "")
+	if got := served("a.test"); got != "second" {
+		t.Errorf("served %s after rolling back", got)
+	}
+	c.do(204, "DELETE", "/certificates/2", "")
+	c.do(404, "DELETE", "/certificates/2", "")
+	if got := c.do(422, "POST", "/applies/4/rollback", ""); !strings.Contains(got, "certificate") {
+		t.Errorf("rolling back to a deleted certificate: %s", got)
+	}
+
+	// DNS accounts.
+	if got := c.do(200, "GET", "/dns-providers", ""); !strings.Contains(got, `"CF_DNS_API_TOKEN"`) {
+		t.Error("Cloudflare is missing")
+	}
+	c.do(422, "POST", "/dns-credentials", `{"name": "x", "provider": "exec", "config": {"EXEC_PATH": "/bin/sh"}}`)
+	account := `{"name": "CF", "provider": "cloudflare", "config": {"CF_DNS_API_TOKEN": "s3cr3t"}}`
+	c.do(200, "POST", "/dns-credentials", account)
+	c.do(422, "POST", "/dns-credentials", account)
+	c.do(200, "PUT", "/dns-credentials/1", account)
+	c.do(404, "PUT", "/dns-credentials/7", account)
+	c.do(200, "POST", "/certificates", `{"domains": ["*.c.test"], "challenge": "dns-01", "dns_credential_id": 1}`)
+	c.do(422, "DELETE", "/dns-credentials/1", "")
+	c.do(204, "DELETE", "/certificates/3", "")
+	everything := ""
+	for _, path := range []string{"/certificates", "/dns-credentials", "/hosts", "/applies"} {
+		everything += c.do(200, "GET", path, "")
+	}
+	if strings.Contains(everything, "s3cr3t") || strings.Contains(everything, "PRIVATE") || strings.Contains(everything, "BEGIN") {
+		t.Errorf("a secret is in the API: %s", everything)
+	}
+	c.do(204, "DELETE", "/dns-credentials/1", "")
+}
+
+func selfSigned(t *testing.T, name string, domains ...string) (chain, key string) {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}, DNSNames: domains, NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, c, c, k.Public(), k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}))
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Data } from "./App";
 import { api, type Backend, type BackendInput, type Server, type ServerStatus } from "./api";
-import { Dialog, Field } from "./ui";
+import { Check, Dialog, Field } from "./ui";
 
 export const balances: Record<BackendInput["balance"], { title: string; hint: string }> = {
   roundrobin: { title: "Round robin", hint: "Each server in turn. Right for most services." },
@@ -34,6 +34,7 @@ export function Servers({ backend, status }: { backend: Backend; status: Data["s
             <span className="address">
               {server.address.includes(":") ? `[${server.address}]` : server.address}:{server.port}
             </span>
+            {server.tls && <span className="weight">HTTPS</span>}
             {backend.servers.length > 1 && server.weight !== 1 && <span className="weight">×{server.weight}</span>}
             <span className="state">{statusTitles[state]}</span>
           </li>
@@ -127,31 +128,38 @@ function BackendDialog({ backend, onClose, reload }: { backend?: Backend; onClos
 export type Draft = {
   name: string;
   balance: BackendInput["balance"];
-  servers: { key: number; address: string; port: string; weight: string }[];
+  servers: { key: number; address: string; port: string; weight: string; tls: boolean; verify: boolean }[];
 };
 
 let lastKey = 0;
-const emptyServer = () => ({ key: ++lastKey, address: "", port: "", weight: "1" });
+const emptyServer = () => ({ key: ++lastKey, address: "", port: "", weight: "1", tls: false, verify: true });
 export const emptyDraft = (): Draft => ({ name: "", balance: "roundrobin", servers: [emptyServer()] });
 
 const toDraft = (b: Backend): Draft => ({
   name: b.name,
   balance: b.balance,
-  servers: b.servers.map((s) => ({ key: ++lastKey, address: s.address, port: String(s.port), weight: String(s.weight) })),
+  servers: b.servers.map((s) => ({ key: ++lastKey, address: s.address, port: String(s.port), weight: String(s.weight), tls: !!s.tls, verify: !s.tls_skip_verify })),
 });
 
 export const fromDraft = (d: Draft): BackendInput => ({
   name: d.name,
   balance: d.balance,
-  servers: d.servers.map((s): Server => ({ address: s.address, port: Number(s.port), weight: Number(s.weight) })),
+  servers: d.servers.map(
+    (s): Server => ({ address: s.address, port: Number(s.port), weight: Number(s.weight), tls: s.tls, tls_skip_verify: s.tls && !s.verify }),
+  ),
 });
 
 /** Splits a pasted "http://10.0.0.5:8080/" or "app:8080" into its parts. */
-export function splitAddress(text: string): { address: string; port?: string } {
+export function splitAddress(text: string): { address: string; port?: string; tls?: boolean } {
   const match = /^(?:(https?):\/\/)?(\[[0-9a-f:.]+\]|[^\s/:[\]]+)(?::(\d+))?\/?$/i.exec(text.trim());
   if (!match) return { address: text.trim() };
   const [, scheme, address = "", port] = match;
-  return { address: address.replace(/^\[|\]$/g, ""), port: port ?? (scheme?.toLowerCase() === "http" ? "80" : undefined) };
+  const tls = scheme && scheme.toLowerCase() === "https";
+  return {
+    address: address.replace(/^\[|\]$/g, ""),
+    ...(port || scheme ? { port: port ?? (tls ? "443" : "80") } : {}),
+    ...(scheme ? { tls: !!tls } : {}),
+  };
 }
 
 export function BackendFields({ draft, onChange, namePlaceholder }: { draft: Draft; onChange: (d: Draft) => void; namePlaceholder?: string }) {
@@ -187,8 +195,7 @@ export function BackendFields({ draft, onChange, namePlaceholder }: { draft: Dra
                 value={server.address}
                 onChange={(e) => change(server.key, { address: e.target.value })}
                 onBlur={() => {
-                  const { address, port } = splitAddress(server.address);
-                  change(server.key, port ? { address, port } : { address });
+                  change(server.key, splitAddress(server.address));
                 }}
                 required
                 placeholder="192.168.1.20"
@@ -231,6 +238,12 @@ export function BackendFields({ draft, onChange, namePlaceholder }: { draft: Dra
                 </button>
               </>
             )}
+            <div className="checks">
+              <Check label="The server speaks HTTPS" checked={server.tls} onChange={(tls) => change(server.key, { tls })} />
+              {server.tls && (
+                <Check label="Accept a self-signed certificate" checked={!server.verify} onChange={(accept) => change(server.key, { verify: !accept })} />
+              )}
+            </div>
           </div>
         ))}
         <button type="button" onClick={() => onChange({ ...draft, servers: [...draft.servers, emptyServer()] })}>

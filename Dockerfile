@@ -20,14 +20,21 @@ COPY web/web.go web/
 COPY --from=web /src/web/dist web/dist
 ENV CGO_ENABLED=0
 RUN go build -trimpath -ldflags="-s -w" -o /out/hapm ./cmd/hapm
-RUN go test -c -o /out/apply.test ./internal/apply && go test -c -o /out/api.test ./internal/api
+RUN for p in apply api acme; do go test -c -o /out/$p.test ./internal/$p || exit 1; done
 
-# Runs the pipeline and API tests against the HAProxy that ships in the image.
+# Let's Encrypt's test server, with its DNS server.
+FROM ${GO_IMAGE} AS pebble
+ENV CGO_ENABLED=0
+RUN go install github.com/letsencrypt/pebble/v2/cmd/pebble@v2.10.3 \
+    && go install github.com/letsencrypt/pebble/v2/cmd/pebble-challtestsrv@v2.10.3
+
+# Runs the tests that need the HAProxy that ships in the image.
 FROM ${HAPROXY_IMAGE} AS test
 USER root
-COPY --from=build /out/apply.test /out/api.test /
+COPY --from=pebble /go/bin/ /usr/local/bin/
+COPY --from=build /out/*.test /
 ENV HAPM_REQUIRE_HAPROXY=1
-RUN /apply.test -test.v && /api.test -test.v
+RUN /apply.test -test.v && /api.test -test.v && /acme.test -test.v
 
 FROM ${HAPROXY_IMAGE}
 ARG S6_VERSION=3.2.3.2
@@ -60,7 +67,7 @@ RUN apk add --no-cache --virtual .setcap libcap \
 # Stop the container if the first config cannot be written.
 ENV S6_BEHAVIOUR_IF_STAGE2_FAILS=2
 VOLUME /data
-EXPOSE 80 81
+EXPOSE 80 81 443
 # The base image stops with SIGUSR1, which s6-overlay does not handle.
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/init"]

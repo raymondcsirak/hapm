@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -21,9 +22,12 @@ import (
 //go:embed schema.sql
 var schema string
 
+//go:embed schema2.sql
+var schema2 string
+
 // migrations run in order, once each. Append to the list; never edit an entry
 // that was released.
-var migrations = []string{schema}
+var migrations = []string{schema, schema2}
 
 const keepApplies = 100
 
@@ -38,15 +42,17 @@ func (e *InvalidError) Unwrap() error { return e.Err }
 
 // Store is safe for concurrent use.
 type Store struct {
-	db       *sql.DB
-	httpPort int
+	db   *sql.DB
+	box  *box
+	base config.State // what does not come from the database, such as ports
 	// Serialises writes. A config change holds its transaction during a reload,
 	// which can take longer than SQLite's busy timeout.
 	mu sync.Mutex
 }
 
 // Open opens or creates the database and brings its schema up to date.
-func Open(ctx context.Context, path string, httpPort int) (*Store, error) {
+// The key for secrets is next to it. Base has the settings of this machine.
+func Open(ctx context.Context, path string, base config.State) (*Store, error) {
 	// SQLite would create the file readable for everyone.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
@@ -61,8 +67,19 @@ func Open(ctx context.Context, path string, httpPort int) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, httpPort: httpPort}
-	if err := s.write(ctx, migrate); err != nil {
+	s := &Store{db: db, base: base}
+	var secrets bool
+	err = s.write(ctx, func(tx *sql.Tx) (err error) {
+		if err := migrate(tx); err != nil {
+			return err
+		}
+		secrets, err = hasSecrets(tx)
+		return err
+	})
+	if err == nil {
+		s.box, err = openBox(filepath.Join(filepath.Dir(path), "secret.key"), !secrets)
+	}
+	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("cannot prepare the database: %w", err)
 	}
@@ -140,7 +157,7 @@ func (s *Store) Change(ctx context.Context, username string, edit func(*config.S
 	if err := state.Validate(); err != nil {
 		return &InvalidError{err}
 	}
-	if err := save(tx, state); err != nil {
+	if err := s.save(tx, state); err != nil {
 		return err
 	}
 	snapshot, err := json.Marshal(state)
@@ -158,12 +175,17 @@ func (s *Store) Change(ctx context.Context, username string, edit func(*config.S
 }
 
 func (s *Store) load(tx *sql.Tx) (config.State, error) {
-	state := config.State{HTTPPort: s.httpPort, Backends: []config.Backend{}, Hosts: []config.ProxyHost{}}
+	state := s.base
+	state.Backends, state.Hosts = []config.Backend{}, []config.ProxyHost{}
 	err := tx.QueryRow(`SELECT
 		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'backends'), 0),
-		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'proxy_hosts'), 0)`).
-		Scan(&state.NextBackendID, &state.NextHostID)
+		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'proxy_hosts'), 0),
+		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'certificates'), 0)`).
+		Scan(&state.NextBackendID, &state.NextHostID, &state.NextCertificateID)
 	if err != nil {
+		return state, err
+	}
+	if state.Certificates, err = s.loadCertificates(tx); err != nil {
 		return state, err
 	}
 	err = each(tx, "SELECT id, name, balance FROM backends ORDER BY id", func(rows *sql.Rows) error {
@@ -179,10 +201,10 @@ func (s *Store) load(tx *sql.Tx) (config.State, error) {
 	for i := range state.Backends {
 		backends[state.Backends[i].ID] = &state.Backends[i]
 	}
-	err = each(tx, "SELECT backend_id, address, port, weight FROM servers ORDER BY backend_id, position", func(rows *sql.Rows) error {
+	err = each(tx, "SELECT backend_id, address, port, weight, tls, tls_skip_verify FROM servers ORDER BY backend_id, position", func(rows *sql.Rows) error {
 		var id int
 		var srv config.Server
-		if err := rows.Scan(&id, &srv.Address, &srv.Port, &srv.Weight); err != nil {
+		if err := rows.Scan(&id, &srv.Address, &srv.Port, &srv.Weight, &srv.TLS, &srv.TLSSkipVerify); err != nil {
 			return err
 		}
 		backends[id].Servers = append(backends[id].Servers, srv)
@@ -192,9 +214,9 @@ func (s *Store) load(tx *sql.Tx) (config.State, error) {
 		return state, err
 	}
 
-	err = each(tx, "SELECT id, enabled, backend_id FROM proxy_hosts ORDER BY id", func(rows *sql.Rows) error {
+	err = each(tx, "SELECT id, enabled, backend_id, coalesce(certificate_id, 0), force_https, hsts FROM proxy_hosts ORDER BY id", func(rows *sql.Rows) error {
 		var h config.ProxyHost
-		err := rows.Scan(&h.ID, &h.Enabled, &h.BackendID)
+		err := rows.Scan(&h.ID, &h.Enabled, &h.BackendID, &h.CertificateID, &h.ForceHTTPS, &h.HSTS)
 		state.Hosts = append(state.Hosts, h)
 		return err
 	})
@@ -233,7 +255,7 @@ func each(tx *sql.Tx, query string, f func(*sql.Rows) error) error {
 
 // save replaces everything. The state is small, and this way an edit and a
 // rollback are the same operation.
-func save(tx *sql.Tx, state config.State) error {
+func (s *Store) save(tx *sql.Tx, state config.State) error {
 	var err error
 	exec := func(query string, args ...any) {
 		if err == nil {
@@ -242,15 +264,22 @@ func save(tx *sql.Tx, state config.State) error {
 	}
 	exec("DELETE FROM proxy_hosts")
 	exec("DELETE FROM backends")
+	exec("DELETE FROM certificates")
+	for _, c := range state.Certificates {
+		if err == nil {
+			err = s.saveCertificate(tx, c)
+		}
+	}
 	for _, b := range state.Backends {
 		exec("INSERT INTO backends (id, name, balance) VALUES (?, ?, ?)", b.ID, b.Name, b.Balance)
 		for i, srv := range b.Servers {
-			exec("INSERT INTO servers (backend_id, position, address, port, weight) VALUES (?, ?, ?, ?, ?)",
-				b.ID, i, srv.Address, srv.Port, srv.Weight)
+			exec("INSERT INTO servers (backend_id, position, address, port, weight, tls, tls_skip_verify) VALUES (?, ?, ?, ?, ?, ?, ?)",
+				b.ID, i, srv.Address, srv.Port, srv.Weight, srv.TLS, srv.TLSSkipVerify)
 		}
 	}
 	for _, h := range state.Hosts {
-		exec("INSERT INTO proxy_hosts (id, enabled, backend_id) VALUES (?, ?, ?)", h.ID, h.Enabled, h.BackendID)
+		exec("INSERT INTO proxy_hosts (id, enabled, backend_id, certificate_id, force_https, hsts) VALUES (?, ?, ?, nullif(?, 0), ?, ?)",
+			h.ID, h.Enabled, h.BackendID, h.CertificateID, h.ForceHTTPS, h.HSTS)
 		for i, d := range h.Domains {
 			exec("INSERT INTO domains (name, host_id, position) VALUES (?, ?, ?)", d, h.ID, i)
 		}
@@ -301,7 +330,7 @@ func (s *Store) Applies(ctx context.Context) ([]Apply, error) {
 	return list, rows.Err()
 }
 
-// Snapshot returns the state right after a successful change.
+// Snapshot returns the hosts and backends right after a successful change.
 func (s *Store) Snapshot(ctx context.Context, applyID int) (config.State, error) {
 	var data string
 	err := s.db.QueryRowContext(ctx, "SELECT state FROM applies WHERE id = ? AND state IS NOT NULL", applyID).Scan(&data)
@@ -310,6 +339,6 @@ func (s *Store) Snapshot(ctx context.Context, applyID int) (config.State, error)
 	} else if err != nil {
 		return config.State{}, err
 	}
-	state := config.State{HTTPPort: s.httpPort}
+	state := s.base
 	return state, json.Unmarshal([]byte(data), &state)
 }

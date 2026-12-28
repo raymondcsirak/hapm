@@ -30,6 +30,8 @@ One caveat: a test with four busy clients saw 4 TLS connections closed early ove
 - Docker lets non-root users open low ports on its own networks, but not on the host's. There, HAProxy without extra rights fails with `Permission denied` on port 80.
 - With the file capability `cap_net_bind_service=+ep` on the binary, it starts as non-root and keeps the right across reloads.
 
+- `bind :::80` stops HAProxy from starting on a machine without IPv6. Without `v6only`, it also takes the IPv4 port.
+
 ## Upstream names
 
 - By default, one upstream name that does not resolve stops HAProxy from starting. `init-addr libc,none` starts it with that server disabled.
@@ -50,7 +52,7 @@ commit ssl cert /data/certs/7.pem
 add ssl crt-list certs.list /data/certs/7.pem
 ```
 
-The `crt-list` name is the path as written in the config, not the absolute path. Clients asking for an unknown name get the first certificate in the list.
+The `crt-list` name is the path as written in the config, not the absolute path. Clients asking for an unknown name get the first certificate in the list, unless the `bind` line has `strict-sni`. HAPM does not use this (decision 12).
 
 ## Injection through free text
 

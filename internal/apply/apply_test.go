@@ -40,7 +40,7 @@ func start(t *testing.T) (*Pipeline, config.State) {
 	}
 	dir := t.TempDir()
 	p := &Pipeline{Dir: dir, HAProxy: bin, MasterSocket: filepath.Join(dir, "m.sock")}
-	s := config.State{HTTPPort: freePort(t)}
+	s := config.State{HTTPPort: freePort(t), HTTPSPort: freePort(t)}
 	if err := p.Init(t.Context(), s); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestFailedReloadRestoresPrevious(t *testing.T) {
 		t.Fatal(err)
 	}
 	current, count := generationsOnDisk(t, p)
-	bad := withHost(config.State{HTTPPort: busyPort(t)}, upstream(t, "bad"))
+	bad := withHost(config.State{HTTPPort: busyPort(t), HTTPSPort: 443}, upstream(t, "bad"))
 	files, err := config.Render(bad, nil)
 	if err != nil {
 		t.Fatal(err)

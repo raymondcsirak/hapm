@@ -8,7 +8,7 @@ One image holds two long-running processes. Traffic never passes through the app
                      ┌──────────────── hapm container ────────────────┐
  :80, :443, TCP ───► │  haproxy (master + worker) ───────────────────────► upstreams
                      │     ▲ master socket: reload                    │
-                     │     ▲ stats socket: live state, certificates   │
+                     │     ▲ stats socket: live state                 │
  :81 (admin UI) ───► │  hapm (API, embedded UI, renderer, ACME)       │
                      │     │                                          │
                      │     ▼                                          │
@@ -18,13 +18,13 @@ One image holds two long-running processes. Traffic never passes through the app
 
 - **s6-overlay** supervises both processes, so either can restart without the other.
 - **haproxy** runs in master-worker mode and reads `/data/haproxy/current/haproxy.cfg`.
-- **hapm** is a single Go binary that serves the API and the UI. It will also answer HTTP-01 challenges, on a Unix socket. With host networking, an internal TCP port could clash with another service.
+- **hapm** is a single Go binary that serves the API and the UI. It also answers HTTP-01 challenges, on a Unix socket. With host networking, an internal TCP port could clash with another service.
 - Both run as the `haproxy` user. Only s6 and the start-up script, which fixes ownership of `/data`, run as root.
 - Sockets live in `/run/hapm`, are mode `600`, and are never published.
 
 ### Startup
 
-1. `hapm init` runs once. If `/data/haproxy/current` is missing, it writes a seed config and a self-signed default certificate.
+1. `hapm init` runs once. If `/data/haproxy/current` is missing, it renders the database state, or a seed config on an empty volume.
 2. HAProxy starts from `current`. It does not wait for the app.
 3. The app starts, renders the database state and applies it if it differs from `current`.
 
@@ -37,10 +37,11 @@ HAPM is meant to run with **host networking** (`network_mode: host`). New TCP se
 | New TCP port | Works at once | Needs a change to the container |
 | Address of another container | A port it publishes, such as `127.0.0.1:8080` | Its name, on a shared network |
 | Admin port | `HAPM_ADMIN_ADDR` decides who can reach it | The published address decides |
-| Host firewall | Applies, so open port 80 | Docker's own rules bypass most firewalls |
+| Host firewall | Applies, so open ports 80 and 443 | Docker's own rules bypass most firewalls |
 
 - **Low ports:** both programs run as non-root, and the host does not let such users open ports below 1024. The binaries therefore carry the `cap_net_bind_service` file capability. If you drop capabilities, keep `NET_BIND_SERVICE`, or they will not start. `no-new-privileges` disables file capabilities, so it only works with published ports.
 - **Container names** do not resolve with host networking. The status then shows the server as `unresolved`.
+- **IPv6** is used if the machine has it. HAPM checks at each start, because HAProxy does not start if it cannot open an IPv6 port.
 - **`HAPM_ADMIN_ADDR`** is the address of the admin port, `:81` by default. The compose file sets `127.0.0.1:81`.
 
 ## Files
@@ -50,18 +51,18 @@ HAPM is meant to run with **host networking** (`network_mode: host`). New TCP se
 ```
 /data
 ├── hapm.db                  SQLite, source of truth
-├── secret.key               encrypts stored credentials (M2)
-├── certs/<id>.pem           chain + key, mode 600, stable path across renewals (M2)
+├── secret.key               encrypts the secrets in the database
 └── haproxy
     ├── current -> generations/42
     └── generations/42
         ├── haproxy.cfg
         ├── ports.json       ports in use, so preflight can skip them
-        ├── certs.list       crt-list; the first entry is the default certificate
-        └── maps/*.map       domain -> backend lookups
+        ├── certs.list       crt-list
+        ├── certs/<id>.pem   chain + key, mode 600, for the certificates in use
+        └── maps/*.map       domain -> host -> backend, and the HTTPS settings per host
 ```
 
-Each generation is self-contained apart from the certificates: `default-path config` makes its paths relative to its own directory. Domains live in map files, so routing stays readable and does not become a long list of ACLs.
+Each generation is self-contained, including its certificates: `default-path config` makes its paths relative to its own directory. Domains live in map files, so routing stays readable and does not become a long list of ACLs.
 
 ## Apply pipeline
 
@@ -81,7 +82,7 @@ Step 4 is there because `haproxy -c` does not notice a busy port, and a reload t
 
 If the app crashes between steps 6 and 7, HAProxy runs a config the database does not have. The startup comparison corrects that by reapplying the database state.
 
-**Rollback** restores a stored snapshot of the configuration into the database and sends it through the same pipeline. It does not point `current` at an old directory, because the database and HAProxy would then disagree.
+**Rollback** restores a stored snapshot of the configuration into the database and sends it through the same pipeline. It does not point `current` at an old directory, because the database and HAProxy would then disagree. Certificates are not part of a snapshot, so going back never brings back an old key.
 
 ### Changes that skip the reload
 
@@ -89,16 +90,30 @@ If the app crashes between steps 6 and 7, HAProxy runs a config the database doe
 |---|---|---|
 | Maintenance | `set server <b>/<s> state maint` | `disabled` on the server line |
 | Drain | `set server <b>/<s> state drain` | `weight 0` |
-| Renewed certificate | `set ssl cert`, then `commit ssl cert` | The same `/data/certs/<id>.pem` path |
-| New certificate | `new`, `set`, `commit`, then `add ssl crt-list` | A line in `certs.list` |
 
 Runtime changes are lost on reload, so the database and the current generation must be updated as well.
 
 ## Traffic routing
 
-`:443` is one TCP frontend. It reads the SNI, then either passes the raw connection to a passthrough backend or hands it to the TLS frontend over a Unix socket with PROXY protocol v2. That lets passthrough and terminated hosts share a port while keeping the client's address. The [reference config](reference/haproxy.cfg) shows it in full.
+HAPM opens `:443` once a host has a certificate. It is one TCP frontend. From M3, it reads the SNI, then either passes the raw connection to a passthrough backend or hands it to the TLS frontend over a Unix socket with PROXY protocol v2. That lets passthrough and terminated hosts share a port while keeping the client's address. The [reference config](reference/haproxy.cfg) shows it in full.
 
 Lookup order for HTTP is exact domain, then a one-level wildcard, then the default 404.
+
+A client that asks `:443` for a name without a certificate gets a TLS error, not someone else's certificate. A host that has a certificate which also covers other hosts does not turn HTTPS on for those.
+
+## Certificates
+
+One worker in the app gets and renews certificates, one at a time.
+
+1. A new automatic certificate is saved first, without its contents. The host that uses it stays plain HTTP until it arrives.
+2. The worker asks Let's Encrypt for it. After a failure it waits 15 minutes, then 1 hour, then 6 hours between attempts, which stays below Let's Encrypt's limits. A user can skip the wait.
+3. It installs the certificate through the apply pipeline, like any other change.
+4. It renews when a third of the lifetime is left, if an enabled host still uses the certificate.
+
+| Setting | Meaning |
+|---|---|
+| `HAPM_ACME_DIRECTORY` | Another ACME authority. The default is Let's Encrypt |
+| `HAPM_DNS_SERVERS` | Servers to ask whether a DNS record is visible, such as `1.1.1.1`. Needed if your network has its own version of the domain, or blocks DNS to other servers |
 
 HTTP-01 challenges are intercepted only for domains whose certificates HAPM manages. Other hosts receive theirs, so an upstream can run its own ACME client.
 
@@ -114,18 +129,19 @@ On a Docker network, servers can be container names. HAProxy starts even if a na
 | `servers` | backend, position, address, port, weight, tls, tls_verify, admin_state |
 | `tcp_services` | backend, mode (`port` or `sni`), listen_port, proxy_protocol |
 | `redirects` | target, status code, keep_path |
-| `certificates` | source (`acme` or `custom`), challenge, dns_credential, expires_at, last_error |
+| `certificates` | source (`acme` or `custom`), domains, challenge, dns_credential, encrypted chain and key, expires_at, error, next_attempt |
+| `acme_accounts` | authority, encrypted key |
 | `dns_credentials` | provider, encrypted values |
 | `access_lists`, `access_rules` | allow/deny CIDRs, basic auth users |
 | `users`, `sessions` | password hash, role |
 | `applies` | action, error, state snapshot, user, time |
 | `audit_log` | user, action, object, time |
 
-[schema.sql](../internal/store/schema.sql) has the part that exists. The other fields and tables arrive with their milestones.
+[schema.sql](../internal/store/schema.sql) and the numbered files after it have the part that exists. The other fields and tables arrive with their milestones.
 
 **Hosts and backends are separate.** A host is a frontend: it links domains to one backend. Several hosts, and later TCP services, can link to the same backend, and a backend in use cannot be deleted. A host can also be saved with a new backend in one change, so the simple case stays one form.
 
-**A host without a certificate is plain HTTP.** From M2, the certificate is a choice per host.
+**A host without a certificate is plain HTTP.** The certificate is a choice per host.
 
 `domains` is a separate table so the database itself prevents two hosts from claiming the same name.
 
@@ -152,7 +168,7 @@ The admin UI controls all inbound traffic and holds private keys, so treat it as
 - **No default password.** First run prints a one-time setup token to the container log. `hapm reset-password` in the container replaces a forgotten password.
 - **Sessions** use HttpOnly, SameSite cookies, last 30 days, and are stored as hashes. Logins are limited to five per minute and address. Requests from other sites are refused.
 - **The admin port speaks plain HTTP**, so use it on a trusted network or through an SSH tunnel or VPN.
-- **DNS credentials** are encrypted with `/data/secret.key`. This protects a leaked database, not a leaked `/data` volume. Backups should warn about that.
+- **Private keys, DNS accounts and ACME account keys** are encrypted in the database with `/data/secret.key`. The API never returns them. This protects a leaked database, not a leaked `/data` volume. The certificates in use are also in the current generation, readable only by the HAProxy user, because HAProxy needs them.
 - **Forwarded headers** from clients are dropped unless the client is in the trusted proxies list.
 - **The advanced field** is limited to administrators and to an allowlist of directives. The check must use HAProxy's quoting rules, because a quoted section keyword passes a simple text filter and `haproxy -c`.
 - **Port 81** should not be exposed to the internet. The example compose file binds it to `127.0.0.1`.
