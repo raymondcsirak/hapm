@@ -1,0 +1,117 @@
+# Architecture
+
+## Overview
+
+One image holds two long-running processes. Traffic never passes through the app.
+
+```
+                     ┌──────────────── hapm container ────────────────┐
+ :80, :443, TCP ───► │  haproxy (master + worker) ───────────────────────► upstreams
+                     │     ▲ master socket: reload                    │
+                     │     ▲ stats socket: live state, certificates   │
+ :81 (admin UI) ───► │  hapm (API, embedded UI, renderer, ACME)       │
+                     │     │                                          │
+                     │     ▼                                          │
+                     │  /data: SQLite, certificates, generations      │
+                     └────────────────────────────────────────────────┘
+```
+
+- **s6-overlay** supervises both processes, so either can restart without the other.
+- **haproxy** runs in master-worker mode and reads `/data/haproxy/current/haproxy.cfg`.
+- **hapm** is a single Go binary that serves the API and the UI. It also answers HTTP-01 challenges on `127.0.0.1:9100`.
+- Sockets live in `/run/hapm`, are mode `600`, and are never published.
+
+### Startup
+
+1. `hapm init` runs once. If `/data/haproxy/current` is missing, it writes a seed config and a self-signed default certificate.
+2. HAProxy starts from `current`. It does not wait for the app.
+3. The app starts, renders the database state and applies it if it differs from `current`.
+
+## Files
+
+```
+/data
+├── hapm.db                  SQLite, source of truth
+├── secret.key               encrypts stored credentials
+├── certs/<id>.pem           chain + key, mode 600, stable path across renewals
+└── haproxy
+    ├── current -> generations/42
+    └── generations/42
+        ├── haproxy.cfg
+        ├── certs.list       crt-list; the first entry is the default certificate
+        └── maps/*.map       domain -> backend lookups
+```
+
+Each generation is self-contained apart from the certificates: `default-path config` makes its paths relative to its own directory. Domains live in map files, so routing stays readable and does not become a long list of ACLs.
+
+## Apply pipeline
+
+Every config change takes this path, one at a time behind a mutex.
+
+| Step | Action | On failure |
+|---|---|---|
+| 1. Validate | Check the change in a database transaction: types, duplicate domains, port conflicts | Roll back, show field errors |
+| 2. Render | Write a new generation directory from the full state | Roll back, delete directory |
+| 3. Check | Run `haproxy -c` on it | Roll back, show HAProxy's message |
+| 4. Preflight | Bind and release every **newly added** port; confirm each map target exists | Roll back, name the port or host |
+| 5. Switch | Atomically repoint `current` | Roll back |
+| 6. Reload | Send `reload` to the master socket and read `Success=` | Repoint `current` to the previous generation, roll back |
+| 7. Commit | Commit the transaction, record history and audit entry | Repoint, reload the previous generation |
+
+Step 4 is there because `haproxy -c` misses both problems, and a reload that fails on a busy port refuses all new connections for about two seconds. See [HAProxy behaviour](haproxy-behaviour.md). A small race remains if another process takes the port between steps 4 and 6.
+
+If the app crashes between steps 6 and 7, HAProxy runs a config the database does not have. The startup comparison corrects that by reapplying the database state.
+
+**Rollback** restores a stored snapshot of the configuration into the database and sends it through the same pipeline. It does not point `current` at an old directory, because the database and HAProxy would then disagree.
+
+### Changes that skip the reload
+
+| Change | Runtime action | Also persisted as |
+|---|---|---|
+| Maintenance | `set server <b>/<s> state maint` | `disabled` on the server line |
+| Drain | `set server <b>/<s> state drain` | `weight 0` |
+| Renewed certificate | `set ssl cert`, then `commit ssl cert` | The same `/data/certs/<id>.pem` path |
+| New certificate | `new`, `set`, `commit`, then `add ssl crt-list` | A line in `certs.list` |
+
+Runtime changes are lost on reload, so the database and the current generation must be updated as well.
+
+## Traffic routing
+
+`:443` is one TCP frontend. It reads the SNI, then either passes the raw connection to a passthrough backend or hands it to the TLS frontend over a Unix socket with PROXY protocol v2. That lets passthrough and terminated hosts share a port while keeping the client's address. The [reference config](reference/haproxy.cfg) shows it in full.
+
+Lookup order for HTTP is exact domain, then a one-level wildcard, then the default 404.
+
+HTTP-01 challenges are intercepted only for domains whose certificates HAPM manages. Other hosts receive theirs, so an upstream can run its own ACME client.
+
+## Data model
+
+| Table | Key fields |
+|---|---|
+| `proxy_hosts` | enabled, balance, health check, sticky, force_https, hsts, certificate, access list, advanced |
+| `domains` | name (unique across all hosts), wildcard, owner |
+| `upstreams` | owner, address, port, tls, tls_verify, weight, admin_state |
+| `tcp_services` | mode (`port` or `sni`), listen_port, proxy_protocol |
+| `redirects` | target, status code, keep_path |
+| `certificates` | source (`acme` or `custom`), challenge, dns_credential, expires_at, last_error |
+| `dns_credentials` | provider, encrypted values |
+| `access_lists`, `access_rules` | allow/deny CIDRs, basic auth users |
+| `users`, `sessions` | password hash, role |
+| `applies` | number, result, output, config snapshot, user, time |
+| `audit_log` | user, action, object, time |
+
+`domains` is a separate table so the database itself prevents two hosts from claiming the same name.
+
+## API
+
+REST and JSON under `/api/v1`, with an OpenAPI spec that also generates the UI's client. The UI uses only this API. Writes go through the apply pipeline synchronously and return either the new state or the reason it was rejected.
+
+## Security
+
+The admin UI controls all inbound traffic and holds private keys, so treat it as sensitive.
+
+- **No default password.** First run prints a one-time setup token to the container log.
+- **Sessions** use HttpOnly, SameSite cookies. Logins are rate limited.
+- **DNS credentials** are encrypted with `/data/secret.key`. This protects a leaked database, not a leaked `/data` volume. Backups should warn about that.
+- **Forwarded headers** from clients are dropped unless the client is in the trusted proxies list.
+- **The advanced field** is limited to administrators and to an allowlist of directives. The check must use HAProxy's quoting rules, because a quoted section keyword passes a simple text filter and `haproxy -c`.
+- **Port 81** should not be exposed to the internet. The docs and the example compose file bind it to a private address.

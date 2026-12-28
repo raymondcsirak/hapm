@@ -1,0 +1,46 @@
+# Decisions
+
+**Agreed** means settled. **Proposed** means it is the working assumption until someone objects.
+
+| # | Decision | Status |
+|---|---|---|
+| 1 | One container, for people who do not want config files | Agreed |
+| 2 | The database owns the config | Proposed |
+| 3 | No Data Plane API | Proposed |
+| 4 | Go backend, React and TypeScript UI | Proposed |
+| 5 | lego for certificates | Proposed |
+| 6 | HAProxy 3.4 LTS | Proposed |
+| 7 | s6-overlay as the supervisor | Proposed |
+
+### 2. The database owns the config
+
+HAPM generates the whole config and never reads one back. This removes the need for a parser and makes rollback simple. The cost is that hand edits are overwritten and existing configs cannot be imported.
+
+### 3. No Data Plane API
+
+HAProxy's Data Plane API edits an existing config through REST. HAPM already generates the full file, so it would add a third process and a second owner of the same state. Revisit this if HAPM ever manages remote nodes.
+
+### 4. Go backend, React and TypeScript UI
+
+Go gives one static binary with the UI embedded, a small image, and lego as a library. A TypeScript backend would mean one language throughout, but it adds a Node runtime and needs lego as an external program.
+
+### 5. lego for certificates
+
+lego supports many DNS providers, which homelab users need for wildcards. HAProxy's own ACME client is still experimental. Certificates sit behind a small interface so this can change later.
+
+### 6. HAProxy 3.4 LTS
+
+3.4 is the current long-term branch, supported until about Q2 2031. The image pins the exact patch version, and Renovate proposes updates.
+
+### 7. s6-overlay as the supervisor
+
+The proxy must survive an app crash or restart. If the app started HAProxy itself, the two would share a fate.
+
+## Open questions
+
+| Question | Recommendation | Needed by |
+|---|---|---|
+| Licence? The repository is public and has none, so nobody may legally reuse the code. | MIT, as Nginx Proxy Manager uses. Choose AGPL-3.0 if closed hosted forks are a concern. | Before outside contributions |
+| Run as non-root? | Yes, if s6 and binding :80/:443 work with it, including under host networking. Test it in M0. | M0 |
+| Host networking or published ports? | Support both. New TCP ports need a container change with published ports, and the UI must say so. | M3 |
+| Is the name free? | "hapm" is short, but check for clashes on Docker Hub and GitHub. | Before the first release |

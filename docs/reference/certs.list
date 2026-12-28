@@ -1,0 +1,3 @@
+# First entry is the default (self-signed) certificate.
+/data/certs/default.pem
+/data/certs/1.pem

@@ -1,0 +1,53 @@
+# HAProxy behaviour
+
+Facts the design depends on, tested with HAProxy 3.4.0 built from source on Linux with OpenSSL (December 2026). Turn each one into an automated test in M0 or in the milestone that first relies on it.
+
+## Reloads
+
+| Situation | `haproxy -c` | Master `reload` | Effect on new connections |
+|---|---|---|---|
+| Valid config | passes | `Success=1` | None refused |
+| Syntax error | **fails** | `Success=0` | None refused |
+| Port already used by another process | **passes** | `Success=0` | **Refused on all ports for about 2.1 s** |
+| Map points to a backend that does not exist | **passes** | **`Success=1`** | None refused, but that domain silently gets the default 404 |
+| Certificate file missing | fails | `Success=0` | Old config keeps serving |
+| Empty `crt-list` | fails | not tested | not tested |
+
+**Why a busy port hurts live traffic.** When the new worker cannot bind, it asks the old worker to pause its listeners in case that worker holds the port, then retries 200 times at 10 ms intervals. Only after that does it give up and let the old worker resume. See `MAX_START_RETRIES` in `src/haproxy.c`. The type of internal socket makes no difference; Unix, abstract and TCP all behaved the same way.
+
+The reload result must be read from the master socket. The command returns only once the outcome is known, so allow for more than two seconds.
+
+One caveat: a test with four busy clients saw 4 TLS connections closed early over 16 reloads, against roughly 8,500 successful requests, in the abstract socket run only. The Unix and TCP runs had none. We use a Unix socket.
+
+## Runtime state
+
+- A server put into `maint` through the socket returns to normal after a reload.
+- A server rendered as `disabled` stays in maintenance after a reload, and `set server ... state ready` still brings it back.
+- A server rendered with `weight 0` receives no new balanced traffic after a reload.
+
+## Certificates
+
+A certificate for a new domain can be served without a reload:
+
+```
+new ssl cert /data/certs/7.pem
+set ssl cert /data/certs/7.pem <<
+<PEM contents, no blank lines>
+
+commit ssl cert /data/certs/7.pem
+add ssl crt-list certs.list /data/certs/7.pem
+```
+
+The `crt-list` name is the path as written in the config, not the absolute path. Clients asking for an unknown name get the first certificate in the list.
+
+## Injection through free text
+
+A pasted snippet can close the current section and open its own, for example a `frontend` that exposes an admin stats page. `haproxy -c` accepts it because it is valid config. Writing the keyword in quotes (`"frontend" evil`) works too, so a filter that looks for lines starting with `frontend` is not enough.
+
+## Headers
+
+`option forwardfor` adds a header and leaves an incoming `X-Forwarded-For` in place, so an upstream that reads the first value sees whatever the client sent. The reference config deletes it for untrusted clients.
+
+## Built-in ACME
+
+HAProxy has its own ACME client: HTTP-01 since 3.2 and DNS-01 since 3.3. It is still marked experimental, and [saving renewed certificates to disk automatically](https://www.haproxy.com/documentation/haproxy-configuration-tutorials/security/ssl-tls/acme/) needs the separate Data Plane API. This comes from the documentation and was not tested.

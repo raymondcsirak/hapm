@@ -1,0 +1,24 @@
+# Working on HAPM
+
+HAPM is a single-container web UI that generates and runs an HAProxy config. Read `docs/architecture.md` before changing anything, and `docs/haproxy-behaviour.md` before touching the renderer or the apply pipeline.
+
+The project is in the design phase. When code lands, add the real build, test and lint commands here.
+
+## Invariants
+
+1. **The database is the source of truth.** Never parse `haproxy.cfg` to learn state, and never edit a generated file.
+2. **There is one path to a config change:** the apply pipeline. No handler writes HAProxy files or reloads by itself.
+3. **A failed apply changes nothing.** Traffic, files and database stay as they were.
+4. **`haproxy -c` is necessary, not sufficient.** Run the preflight checks too, and read the result of the reload.
+5. **User input never reaches the config unescaped.** Validate it by type (hostname, port, CIDR) and have the renderer quote it.
+6. **HAProxy keeps serving when the app is down.** It must start and run without the HAPM process.
+7. **Secrets never appear** in logs, API responses, audit entries or config exports.
+
+## Conventions
+
+- Conventional Commits (`feat:`, `fix:`, `docs:`, ...).
+- English everywhere: code, comments, docs, commits.
+- Make the smallest change that solves the problem. No speculative abstractions.
+- A renderer change needs a golden-file test, and the output must pass `haproxy -c`.
+- An apply pipeline change needs a test against a real HAProxy process, not a mock.
+- When a decision changes, update `docs/decisions.md` in the same commit.
