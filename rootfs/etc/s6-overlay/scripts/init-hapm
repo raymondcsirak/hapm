@@ -1,0 +1,8 @@
+#!/bin/sh
+# Prepare the volume and the first config. HAProxy starts after this.
+set -e
+mkdir -p /run/hapm /data
+chown haproxy:haproxy /run/hapm
+chmod 700 /run/hapm
+chown -R haproxy:haproxy /data
+exec /command/s6-setuidgid haproxy hapm init

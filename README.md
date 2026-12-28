@@ -2,7 +2,15 @@
 
 A self-hosted web UI for HAProxy, in one container. Point a domain at a service, get a certificate, and never open `haproxy.cfg`.
 
-> **Status: design phase.** There is no code or image yet. These docs describe what we intend to build.
+> **Status: early development.** The container runs HAProxy with one hard-coded demo host. There is no UI or HTTPS yet.
+
+## Try it
+
+```sh
+docker compose up --build
+```
+
+Then open <http://demo.localhost>.
 
 ## Why
 

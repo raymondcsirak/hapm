@@ -1,0 +1,13 @@
+# Try it: docker compose up --build, then open http://demo.localhost
+services:
+  hapm:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "127.0.0.1:81:81" # admin; keep it off the internet
+    volumes:
+      - ./data:/data
+
+  demo:
+    image: traefik/whoami:v1.11

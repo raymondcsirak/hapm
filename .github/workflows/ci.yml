@@ -1,0 +1,31 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Format and vet
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+      - name: Unit tests
+        run: go test -race ./...
+      - name: Pipeline tests against the shipped HAProxy
+        run: docker build --target test --progress plain .
+      - name: Build the image
+        run: docker build -t hapm:ci .
+      - name: Container tests
+        run: test/container.sh hapm:ci

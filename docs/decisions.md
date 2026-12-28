@@ -45,6 +45,6 @@ The same licence as Nginx Proxy Manager, which is the model for this project. HA
 
 | Question | Recommendation | Needed by |
 |---|---|---|
-| Run as non-root? | Yes, if s6 and binding :80/:443 work with it, including under host networking. Test it in M0. | M0 |
+| Binding :80/:443 under host networking? | Both processes run as non-root. Docker allows low ports for them on its own networks, but host networking may need a capability. | M3 |
 | Host networking or published ports? | Support both. New TCP ports need a container change with published ports, and the UI must say so. | M3 |
 | Is the name free? | "hapm" is short, but check for clashes on Docker Hub and GitHub. | Before the first release |
