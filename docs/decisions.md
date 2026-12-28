@@ -7,7 +7,7 @@
 | 1 | One container, for people who do not want config files | Agreed |
 | 2 | The database owns the config | Proposed |
 | 3 | No Data Plane API | Proposed |
-| 4 | Go backend, React and TypeScript UI | Proposed |
+| 4 | Go backend, React and TypeScript UI | Agreed |
 | 5 | lego for certificates | Proposed |
 | 6 | HAProxy 3.4 LTS | Proposed |
 | 7 | s6-overlay as the supervisor | Proposed |
@@ -23,7 +23,7 @@ HAProxy's Data Plane API edits an existing config through REST. HAPM already gen
 
 ### 4. Go backend, React and TypeScript UI
 
-Go gives one static binary with the UI embedded, a small image, and lego as a library. A TypeScript backend would mean one language throughout, but it adds a Node runtime and needs lego as an external program.
+Go gives one static binary with the UI embedded, a small image, and lego as a library. A TypeScript backend would mean one language throughout, but it adds a Node runtime and needs lego as an external program. Rust was considered too: traffic never passes through the app, so its speed does not help, and its ACME libraries cover far fewer DNS providers than lego.
 
 ### 5. lego for certificates
 
