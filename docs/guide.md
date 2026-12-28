@@ -200,18 +200,25 @@ Everything that must survive is in `/data`.
 | "port … is not available" when saving | Another program has the port. `ss -ltnp` on the host shows which |
 | No certificate | **Certificates** has the answer of Let's Encrypt. Usually the domain does not point here yet, or port 80 is closed in the router |
 
-### "This machine does not let HAProxy stop its old processes"
+### "HAProxy did not stop its old processes"
 
-After a change, HAProxy starts a new process and tells the old one to stop. Some systems block that inside containers. It was seen with Docker's AppArmor profile on Ubuntu 26.04. HAPM then closes the ports of the old processes itself, so your changes are live, but every change leaves a process in memory until the container restarts.
+After a change, HAProxy starts a new process and tells the old one to stop. If that fails, and HAPM cannot stop it either, some visitors would still get the old configuration. Restart the container, and please report it with the log.
 
-To solve it, turn off that profile for this container in `compose.yml`, and run `docker compose up -d`:
+### AppArmor
+
+Some systems do not let the processes in a container send signals to each other. This was seen with Docker's AppArmor profile on Ubuntu 26.04. HAPM works around it, so changes need nothing from you. Two things are left:
+
+- `docker stop` can take 10 seconds.
+- If HAProxy's own process crashes, it cannot restart itself. Your sites are then down until you restart the container.
+
+If the second matters to you, turn the profile off for this container in `compose.yml`:
 
 ```yaml
     security_opt:
       - apparmor=unconfined
 ```
 
-This removes one layer of protection around the container. Docker's other limits stay, and HAPM and HAProxy do not run as root. If you prefer to keep the profile, restart the container after many changes.
+This removes one layer of protection around the container. Docker's other limits stay, and HAPM and HAProxy do not run as root.
 
 ### Logs
 

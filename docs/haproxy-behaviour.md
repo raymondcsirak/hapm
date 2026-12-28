@@ -23,7 +23,12 @@ A `reload` that arrives while the master starts its first worker is never answer
 
 The master answers some commands, such as `show proc`, only after the client has closed its sending side.
 
-**Old workers need a signal to stop.** The master sends `SIGUSR1` to them. If the system blocks signals inside the container, `reload` still says `Success=1`, but the old workers keep their ports and share new connections with the new one. This happened with Docker's AppArmor profile on Ubuntu 26.04, where a new access list applied to only part of the requests. Blocking `kill` with a seccomp profile has the same effect, and `test/container.sh` uses that. `Stopping: 0` in `@!<pid> show info` shows such a worker, and `@!<pid> shutdown frontend <name>` closes its ports without a signal.
+**Old workers need a signal to stop.** The master sends `SIGUSR1` to them. If the system blocks signals inside the container, `reload` still says `Success=1`, but the old workers keep their ports and share new connections with the new one. This happened with Docker's AppArmor profile on Ubuntu 26.04, where a new access list applied to only part of the requests. Blocking `kill` with a seccomp profile has the same effect, and `test/container.sh` uses that. `Stopping: 0` in `@!<pid> show info` shows such a worker, and these commands end it without a signal:
+
+1. `@!<pid> shutdown frontend <name>` for each frontend stops it from taking connections. The process keeps the socket, though.
+2. `expert-mode on; @!<pid> debug dev exit 0` makes it exit. The master treats that like any old worker that is done.
+
+A new worker takes over the sockets of the current one. If the current one has died, the new worker opens its own, and the kernel then sends part of the visitors to the socket of an older worker, where nobody answers. HAPM ends the older workers at once in that case, even if they have open connections.
 
 ## Failed servers
 

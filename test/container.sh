@@ -157,8 +157,13 @@ api PUT /hosts/1 '{"domains": ["demo.localhost"], "backend_id": 1, "access_list_
 for _ in $(seq 100); do
     [ "$(code demo.localhost "$http")" = 403 ] || fail "an old process still serves the old rules"
 done
-api GET /warnings | grep -q AppArmor || fail "no warning about old processes"
-echo "ok: a change is live even if old processes cannot be stopped"
+[ "$(api GET /warnings | tr -d '[:space:]')" = "[]" ] || fail "an old process could not be stopped"
+for _ in $(seq 60); do # it waits for open connections
+    [ "$(docker exec "$id" pidof haproxy | wc -w)" -gt 2 ] || break
+    sleep 0.5
+done
+[ "$(docker exec "$id" pidof haproxy | wc -w)" -eq 2 ] || fail "old processes pile up"
+echo "ok: old processes stop without signals"
 
 # --- Host networking: needs port 80 on this machine ---
 

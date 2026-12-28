@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/raymondcsirak/hapm/internal/config"
 )
@@ -34,6 +35,7 @@ type Pipeline struct {
 	loaded bool // HAProxy is known to run the current generation
 
 	warning atomic.Pointer[string]
+	retry   *time.Timer // for old workers with open connections
 }
 
 // Init writes and selects a first generation if there is none. It runs before

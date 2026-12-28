@@ -105,44 +105,67 @@ func preflight(ports []int) error {
 // reload asks the HAProxy master to load the current config. The master answers
 // once the new worker is running or has failed.
 func (p *Pipeline) reload(ctx context.Context) error {
+	current, _, err := p.workers(ctx)
+	if err != nil {
+		return err
+	}
 	out, err := command(ctx, p.MasterSocket, "reload")
 	if !strings.HasPrefix(out, "Success=1") {
 		return errors.Join(fmt.Errorf("haproxy failed to reload:\n%s", out), err)
 	}
-	p.closeOldWorkers(ctx)
+	// The new worker takes over the open ports from the current one. If that
+	// failed, older workers have their own, and the system sends some visitors
+	// there, where nobody answers.
+	p.stopOldWorkers(ctx, current == "" || strings.Contains(out, "Failed to get the sockets"))
 	return nil
 }
 
-const stuckWarning = "This machine does not let HAProxy stop its old processes, so every change leaves one behind. " +
-	"HAPM closed their ports, and your changes are live, but each process uses memory until you restart the container. " +
-	"The usual reason is AppArmor. The user guide says what to do about it."
+const oldWorkersWarning = "HAProxy did not stop its old processes after the last change, and HAPM could not stop them either. " +
+	"Some visitors still get an old configuration, access lists included. Restart the container now."
 
-const stuckOpenWarning = "This machine does not let HAProxy stop its old processes, and HAPM could not close their ports. " +
-	"Some visitors still get an old configuration, access lists included. Restart the container now. " +
-	"The usual reason is AppArmor. The user guide says what to do about it."
-
-// closeOldWorkers makes sure that only the new worker takes connections. After a
+// stopOldWorkers makes sure that only the new worker takes connections. After a
 // reload, the master sends a signal to the old workers to stop. Where the system
-// blocks it, they would go on serving their old config next to the new one.
-func (p *Pipeline) closeOldWorkers(ctx context.Context) {
+// blocks it, they would go on serving their old config next to the new one, so
+// HAPM ends them through the master's socket. With force, it does not wait for
+// their open connections.
+func (p *Pipeline) stopOldWorkers(ctx context.Context, force bool) {
 	serving, err := p.servingOldWorkers(ctx)
 	for end := time.Now().Add(time.Second); (err != nil || len(serving) > 0) && time.Now().Before(end); {
 		time.Sleep(20 * time.Millisecond) // the signal needs a moment
 		serving, err = p.servingOldWorkers(ctx)
 	}
 	warning := ""
-	for _, pid := range serving {
-		warning = stuckWarning
-		err = errors.Join(err, p.closeWorker(ctx, pid))
-	}
-	if err != nil {
+	if err = errors.Join(err, p.endWorkers(ctx, serving, force)); err != nil {
 		log.Printf("cannot stop old haproxy workers: %v", err)
-		warning = stuckOpenWarning
-	}
-	if warning != "" && warning != p.Warning() {
-		log.Print(warning)
+		warning = oldWorkersWarning
 	}
 	p.warning.Store(&warning)
+}
+
+// endWorkers closes the ports of workers, and ends those without connections. It
+// comes back for the others.
+func (p *Pipeline) endWorkers(ctx context.Context, pids []string, force bool) error {
+	if p.retry != nil {
+		p.retry.Stop()
+	}
+	var errs []error
+	busy := false
+	for _, pid := range pids {
+		ended, err := p.endWorker(ctx, pid, force)
+		errs = append(errs, err)
+		busy = busy || !ended
+	}
+	if busy {
+		p.retry = time.AfterFunc(10*time.Second, func() {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			// Without an answer, HAProxy has restarted or is gone, and so are they.
+			if pids, err := p.servingOldWorkers(context.Background()); err == nil {
+				p.endWorkers(context.Background(), pids, false)
+			}
+		})
+	}
+	return errors.Join(errs...)
 }
 
 // Warning says what is wrong with the last reload, although it went live.
@@ -153,55 +176,82 @@ func (p *Pipeline) Warning() string {
 	return ""
 }
 
+// workers returns the PID of the current worker, or nothing if it died, and those
+// of the old workers.
+func (p *Pipeline) workers(ctx context.Context) (current string, old []string, err error) {
+	out, err := command(ctx, p.MasterSocket, "show proc")
+	if err != nil {
+		return "", nil, err
+	}
+	for line := range strings.Lines(out) {
+		// PID, type, number of reloads since it started, ...
+		fields := strings.Fields(line)
+		if len(fields) < 3 || fields[1] != "worker" {
+			continue
+		}
+		if fields[2] == "0" {
+			current = fields[0]
+		} else {
+			old = append(old, fields[0])
+		}
+	}
+	return current, old, nil
+}
+
 // servingOldWorkers returns the PIDs of old workers that were not told to stop.
 func (p *Pipeline) servingOldWorkers(ctx context.Context) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	out, err := command(ctx, p.MasterSocket, "show proc")
+	_, old, err := p.workers(ctx)
 	if err != nil {
 		return nil, err
 	}
-	_, old, _ := strings.Cut(out, "# old workers\n")
-	old, _, _ = strings.Cut(old, "#")
 	var serving []string
-	for line := range strings.Lines(old) {
-		fields := strings.Fields(line)
-		if len(fields) < 2 || fields[1] != "worker" {
-			continue
-		}
-		info, err := command(ctx, p.MasterSocket, "@!"+fields[0]+" show info")
+	for _, pid := range old {
+		info, err := command(ctx, p.MasterSocket, "@!"+pid+" show info")
 		if err != nil {
 			return nil, err
 		}
 		// The answer is empty if it has just exited.
 		if strings.Contains(info, "\nStopping: 0\n") {
-			serving = append(serving, fields[0])
+			serving = append(serving, pid)
 		}
 	}
 	return serving, nil
 }
 
-// closeWorker closes the frontends of a worker. Open connections end after the
-// current request, or when a TCP connection is done, as in a normal reload.
-func (p *Pipeline) closeWorker(ctx context.Context, pid string) error {
+// endWorker closes the frontends of a worker. Open connections end after the
+// current request, or when a TCP connection is done, as in a normal reload. Then
+// the worker can exit.
+func (p *Pipeline) endWorker(ctx context.Context, pid string, force bool) (ended bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	out, err := command(ctx, p.MasterSocket, "@!"+pid+" show stat -1 1 -1")
 	if err != nil {
-		return err
+		return false, err
 	}
 	rows, err := parseStats(out)
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, row := range rows {
-		out, e := command(ctx, p.MasterSocket, "@!"+pid+" shutdown frontend "+row["pxname"])
-		if out = strings.TrimSpace(out); e == nil && out != "" && !strings.Contains(out, "already shut down") {
-			e = fmt.Errorf("worker %s, %s: %s", pid, row["pxname"], out)
+		out, err := command(ctx, p.MasterSocket, "@!"+pid+" shutdown frontend "+row["pxname"])
+		if err != nil {
+			return false, err
 		}
-		err = errors.Join(err, e)
+		if out = strings.TrimSpace(out); out != "" && !strings.Contains(out, "already shut down") {
+			return false, fmt.Errorf("worker %s, %s: %s", pid, row["pxname"], out)
+		}
 	}
-	return err
+	info, err := command(ctx, p.MasterSocket, "@!"+pid+" show info")
+	if err != nil {
+		return false, err
+	}
+	if !force && !strings.Contains(info, "\nCurrConns: 0\n") {
+		return false, nil
+	}
+	_, err = command(ctx, p.MasterSocket, "expert-mode on; @!"+pid+" debug dev exit 0")
+	return err == nil, err
 }
 
 // ServerStatus is the live state of one server.
