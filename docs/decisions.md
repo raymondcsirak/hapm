@@ -15,6 +15,8 @@
 | 9 | Host networking first | Agreed |
 | 10 | Backends are separate from hosts | Proposed |
 | 11 | SQLite through a pure Go driver | Proposed |
+| 12 | Certificates are installed with a reload | Proposed |
+| 13 | IPv6 when the machine has it | Proposed |
 
 ### 2. The database owns the config
 
@@ -30,7 +32,7 @@ Go gives one static binary with the UI embedded, a small image, and lego as a li
 
 ### 5. lego for certificates
 
-lego supports many DNS providers, which homelab users need for wildcards. HAProxy's own ACME client is still experimental. Certificates sit behind a small interface so this can change later.
+lego supports many DNS providers, which homelab users need for wildcards. HAProxy's own ACME client is still experimental. The cost is size: all providers together make the binary about 67 MB. Two of lego's providers are left out, because they run a program or wait for a person.
 
 ### 6. HAProxy 3.4 LTS
 
@@ -56,9 +58,16 @@ Hosts link to a backend instead of each having its own servers. One set of serve
 
 `modernc.org/sqlite` needs no C compiler, so the binary stays static and builds for arm64 without extra tools. It is slower than the C version, which does not matter for a few writes a day.
 
+### 12. Certificates are installed with a reload
+
+HAProxy can take a new certificate through its socket, but then there would be two ways to change the config, and the socket's result is lost on the next reload. A reload drops no connections and happens a few times a month per certificate, so certificates go through the normal pipeline. Each generation has its own copies, which keeps a failed change easy to undo.
+
+### 13. IPv6 when the machine has it
+
+HAProxy listens on IPv4 and IPv6 with separate sockets. It fails to start if IPv6 is off, so HAPM checks for it at each start and leaves the IPv6 lines out if needed.
+
 ## Open questions
 
 | Question | Recommendation | Needed by |
 |---|---|---|
-| IPv6 clients? | HAProxy listens on IPv4 only. Listen on both, but still start on hosts where IPv6 is off. | M2 |
 | Is the name free? | "hapm" is short, but check for clashes on Docker Hub and GitHub. | Before the first release |

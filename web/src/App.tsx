@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Account } from "./Account";
-import { ApiError, api, type Backend, type BackendStatus, type Host } from "./api";
+import { ApiError, api, type Backend, type BackendStatus, type Certificate, type DNSAccount, type Host } from "./api";
 import { Login, Setup } from "./Auth";
 import { Backends } from "./Backends";
+import { Certificates } from "./Certificates";
 import { History } from "./History";
 import { Hosts } from "./Hosts";
 import { ErrorText, Logo, message } from "./ui";
@@ -39,15 +40,19 @@ export function App() {
   }
 }
 
+type Saved = Pick<Data, "hosts" | "backends" | "dnsAccounts">;
+
 export type Data = {
   hosts: Host[];
   backends: Backend[];
+  certificates: Certificate[];
+  dnsAccounts: DNSAccount[];
   status: BackendStatus[];
   /** Call after every change. */
   reload: () => Promise<void>;
 };
 
-const pages = { hosts: "Hosts", backends: "Backends", history: "History", account: "Account" };
+const pages = { hosts: "Hosts", backends: "Backends", certificates: "Certificates", history: "History", account: "Account" };
 type Page = keyof typeof pages;
 
 const currentPage = (): Page => {
@@ -57,7 +62,8 @@ const currentPage = (): Page => {
 
 function Main({ username, onSessionLost }: { username: string; onSessionLost: () => void }) {
   const [page, setPage] = useState(currentPage);
-  const [saved, setSaved] = useState<{ hosts: Host[]; backends: Backend[] }>();
+  const [saved, setSaved] = useState<Saved>();
+  const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [status, setStatus] = useState<BackendStatus[]>([]);
   const [error, setError] = useState("");
 
@@ -70,7 +76,9 @@ function Main({ username, onSessionLost }: { username: string; onSessionLost: ()
   );
   const loadStatus = useCallback(async () => {
     try {
-      setStatus(await api.status());
+      const [status, certificates] = await Promise.all([api.status(), api.certificates()]);
+      setStatus(status);
+      setCertificates(certificates);
       setError("");
     } catch (e) {
       setStatus([]); // old health would be misleading
@@ -79,8 +87,8 @@ function Main({ username, onSessionLost }: { username: string; onSessionLost: ()
   }, [failed]);
   const reload = useCallback(async () => {
     try {
-      const [hosts, backends] = await Promise.all([api.hosts(), api.backends()]);
-      setSaved({ hosts, backends });
+      const [hosts, backends, dnsAccounts] = await Promise.all([api.hosts(), api.backends(), api.dnsAccounts()]);
+      setSaved({ hosts, backends, dnsAccounts });
     } catch (e) {
       return failed(e);
     }
@@ -98,7 +106,7 @@ function Main({ username, onSessionLost }: { username: string; onSessionLost: ()
     };
   }, [reload, loadStatus]);
 
-  const data = saved && { ...saved, status, reload };
+  const data = saved && { ...saved, certificates, status, reload };
   return (
     <>
       <header>
@@ -117,6 +125,7 @@ function Main({ username, onSessionLost }: { username: string; onSessionLost: ()
         <ErrorText>{error}</ErrorText>
         {data && page === "hosts" && <Hosts {...data} />}
         {data && page === "backends" && <Backends {...data} />}
+        {data && page === "certificates" && <Certificates {...data} />}
         {data && page === "history" && <History {...data} />}
         {page === "account" && <Account username={username} onLogout={onSessionLost} />}
       </main>

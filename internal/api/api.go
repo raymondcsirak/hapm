@@ -36,6 +36,8 @@ type Server struct {
 	// SetupToken proves that whoever creates the first user can read the log.
 	SetupToken string
 	UI         fs.FS
+	// Certificates looks for work after a change.
+	Certificates interface{ Wake() }
 
 	logins limiter
 }
@@ -77,6 +79,17 @@ func (s *Server) routes() []route {
 		{"POST /hosts", s.createHost, false},
 		{"PUT /hosts/{id}", s.updateHost, false},
 		{"DELETE /hosts/{id}", s.deleteHost, false},
+		{"GET /certificates", s.listCertificates, false},
+		{"POST /certificates", s.createCertificate, false},
+		{"POST /certificates/upload", s.uploadCertificate, false},
+		{"PUT /certificates/{id}/upload", s.replaceCertificate, false},
+		{"POST /certificates/{id}/retry", s.retryCertificate, false},
+		{"DELETE /certificates/{id}", s.deleteCertificate, false},
+		{"GET /dns-providers", s.listProviders, false},
+		{"GET /dns-credentials", s.listDNSCredentials, false},
+		{"POST /dns-credentials", s.createDNSCredential, false},
+		{"PUT /dns-credentials/{id}", s.updateDNSCredential, false},
+		{"DELETE /dns-credentials/{id}", s.deleteDNSCredential, false},
 		{"GET /status", s.status, false},
 		{"GET /applies", s.applies, false},
 		{"POST /applies/{id}/rollback", s.rollback, false},
@@ -330,7 +343,12 @@ func (s *Server) me(_ http.ResponseWriter, r *http.Request) (any, error) {
 // --- Backends ---------------------------------------------------------------
 
 func (s *Server) change(r *http.Request, edit func(*config.State) (action string, err error)) error {
-	return s.Store.Change(r.Context(), username(r), edit, s.Pipeline.Apply)
+	err := s.Store.Change(r.Context(), username(r), edit, s.Pipeline.Apply)
+	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY constraint") {
+		// The state has no DNS accounts, so only the database can tell.
+		return fail(http.StatusUnprocessableEntity, "this DNS account does not exist")
+	}
+	return err
 }
 
 func (s *Server) listBackends(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -419,10 +437,12 @@ func (s *Server) listHosts(_ http.ResponseWriter, r *http.Request) (any, error) 
 }
 
 // hostRequest is a host with either the ID of its backend or a new backend. The
-// second form saves both in one change, or neither.
+// second form saves both in one change, or neither. A new automatic certificate
+// works the same way, and is for the domains of the host.
 type hostRequest struct {
 	config.ProxyHost
-	Backend *config.Backend `json:"backend"`
+	Backend     *config.Backend `json:"backend"`
+	Certificate *automatic      `json:"certificate"`
 }
 
 func decodeHost(r *http.Request) (hostRequest, error) {
@@ -433,13 +453,20 @@ func decodeHost(r *http.Request) (hostRequest, error) {
 	if (h.Backend == nil) == (h.BackendID == 0) {
 		return h, fail(http.StatusUnprocessableEntity, "a host needs either backend_id or a new backend")
 	}
+	if h.Certificate != nil && h.CertificateID != 0 {
+		return h, fail(http.StatusUnprocessableEntity, "a host cannot have both certificate_id and a new certificate")
+	}
 	return h, nil
 }
 
-// link adds the new backend, if there is one, and returns the host with its ID.
+// link adds the new objects, if there are any, and returns the host with their IDs.
 func (h hostRequest) link(st *config.State) config.ProxyHost {
 	if h.Backend != nil {
 		h.BackendID = st.AddBackend(*h.Backend)
+	}
+	if h.Certificate != nil {
+		h.Certificate.Domains = slices.Clone(h.Domains)
+		h.CertificateID = h.Certificate.add(st)
 	}
 	return h.ProxyHost
 }
@@ -458,6 +485,7 @@ func (s *Server) createHost(_ http.ResponseWriter, r *http.Request) (any, error)
 	if err != nil {
 		return nil, err
 	}
+	s.Certificates.Wake()
 	return state.Hosts[len(state.Hosts)-1], nil
 }
 
@@ -485,7 +513,11 @@ func (s *Server) updateHost(_ http.ResponseWriter, r *http.Request) (any, error)
 		saved = &st.Hosts[i]
 		return action + strings.Join(h.Domains, ", "), nil
 	})
-	return saved, err
+	if err != nil {
+		return nil, err
+	}
+	s.Certificates.Wake()
+	return saved, nil
 }
 
 func (s *Server) deleteHost(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -564,7 +596,7 @@ func (s *Server) rollback(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	return nil, s.change(r, func(st *config.State) (string, error) {
-		*st = snapshot
+		st.Hosts, st.Backends = snapshot.Hosts, snapshot.Backends
 		return fmt.Sprintf("Roll back to change %d", id), nil
 	})
 }

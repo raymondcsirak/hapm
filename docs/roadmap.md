@@ -59,12 +59,12 @@ UI:
 
 ### M2: TLS
 
-- [ ] HTTP-01 and custom certificates, installed without a reload where possible
-- [ ] Renewal, tested against a local ACME server such as Pebble
-- [ ] DNS-01 with Cloudflare first, then the other lego providers
-- [ ] A certificate is a choice per host: none, automatic or uploaded
-- [ ] Force HTTPS and HSTS
-- [ ] HTTPS to servers, with the option to accept a self-signed certificate
+- [x] HTTP-01 and custom certificates
+- [x] Renewal, tested against a local ACME server
+- [x] DNS-01 with every provider in lego
+- [x] A certificate is a choice per host: none, automatic or uploaded
+- [x] Force HTTPS and HSTS
+- [x] HTTPS to servers, with the option to accept a self-signed certificate
 
 ### M3: Beyond NPM
 

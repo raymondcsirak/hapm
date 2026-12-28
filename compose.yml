@@ -3,7 +3,7 @@ services:
   hapm:
     build: .
     restart: unless-stopped
-    # Uses the host's ports directly: 80 for traffic and the admin port below.
+    # Uses the host's ports directly: 80 and 443 for traffic and the admin port below.
     network_mode: host
     environment:
       # Use the host's LAN address to reach it from other machines. Keep it off

@@ -34,7 +34,7 @@ export function Field({
   children,
 }: {
   label: string;
-  hint?: ReactNode;
+  hint?: ReactNode | false;
   children: (props: { id: string; "aria-describedby"?: string }) => ReactNode;
 }) {
   const id = useId();
@@ -44,6 +44,23 @@ export function Field({
       {children(hint ? { id, "aria-describedby": `${id}-hint` } : { id })}
       {hint && (
         <p className="hint" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Check({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  const id = useId();
+  return (
+    <div className="check">
+      <label>
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-describedby={hint && id} />
+        {label}
+      </label>
+      {hint && (
+        <p className="hint" id={id}>
           {hint}
         </p>
       )}

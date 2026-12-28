@@ -13,9 +13,11 @@ import (
 	"github.com/raymondcsirak/hapm/internal/config"
 )
 
+var base = config.State{HTTPPort: 80, HTTPSPort: 443}
+
 func open(t *testing.T, path string) *Store {
 	t.Helper()
-	s, err := Open(t.Context(), path, 80)
+	s, err := Open(t.Context(), path, base)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +60,7 @@ func TestStateSurvivesReopen(t *testing.T) {
 	s.Close()
 
 	s = open(t, path)
-	want := config.State{HTTPPort: 80, NextBackendID: 2, NextHostID: 2,
+	want := config.State{HTTPPort: 80, HTTPSPort: 443, NextBackendID: 2, NextHostID: 2, NextCertificateID: 1, Certificates: []config.Certificate{},
 		Backends: []config.Backend{{ID: 1, Name: "one", Balance: "roundrobin", Servers: []config.Server{{Address: "app", Port: 80, Weight: 1}, {Address: "10.0.0.1", Port: 81, Weight: 9}}}},
 		Hosts:    []config.ProxyHost{{ID: 1, Enabled: true, Domains: []string{"one.test", "a.one.test"}, BackendID: 1}}}
 	if got := state(t, s); !reflect.DeepEqual(got, want) {
@@ -148,7 +150,7 @@ func TestRefusesNewerDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	if _, err := Open(t.Context(), path, 80); err == nil || !strings.Contains(err.Error(), "newer") {
+	if _, err := Open(t.Context(), path, base); err == nil || !strings.Contains(err.Error(), "newer") {
 		t.Errorf("got %v", err)
 	}
 }

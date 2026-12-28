@@ -9,6 +9,10 @@ export type HostInput = Schemas["HostInput"];
 export type BackendInput = Schemas["Backend"];
 export type BackendStatus = Schemas["BackendStatus"];
 export type ServerStatus = BackendStatus["servers"][number];
+export type Certificate = Schemas["Certificate"];
+export type DNSAccount = Schemas["DNSCredential"];
+export type DNSProvider = Schemas["DNSProvider"];
+type Body<P extends keyof paths> = paths[P] extends { post: { requestBody: { content: { "application/json": infer B } } } } ? B : never;
 export type Apply = Schemas["Apply"];
 
 export class ApiError extends Error {
@@ -60,6 +64,23 @@ export const api = {
       ? unwrap(client.PUT("/backends/{id}", { ...id(backendId), body: backend }))
       : unwrap(client.POST("/backends", { body: backend })),
   deleteBackend: (backendId: number) => unwrap(client.DELETE("/backends/{id}", id(backendId))),
+
+  certificates: () => unwrap(client.GET("/certificates")),
+  requestCertificate: (body: Body<"/certificates">) => unwrap(client.POST("/certificates", { body })),
+  uploadCertificate: (body: Body<"/certificates/upload">, certificateId?: number) =>
+    certificateId
+      ? unwrap(client.PUT("/certificates/{id}/upload", { ...id(certificateId), body }))
+      : unwrap(client.POST("/certificates/upload", { body })),
+  retryCertificate: (certificateId: number) => unwrap(client.POST("/certificates/{id}/retry", id(certificateId))),
+  deleteCertificate: (certificateId: number) => unwrap(client.DELETE("/certificates/{id}", id(certificateId))),
+
+  dnsProviders: () => unwrap(client.GET("/dns-providers")),
+  dnsAccounts: () => unwrap(client.GET("/dns-credentials")),
+  saveDNSAccount: (body: Body<"/dns-credentials">, accountId?: number) =>
+    accountId
+      ? unwrap(client.PUT("/dns-credentials/{id}", { ...id(accountId), body }))
+      : unwrap(client.POST("/dns-credentials", { body })),
+  deleteDNSAccount: (accountId: number) => unwrap(client.DELETE("/dns-credentials/{id}", id(accountId))),
 
   status: () => unwrap(client.GET("/status")),
   applies: () => unwrap(client.GET("/applies")),

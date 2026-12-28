@@ -60,9 +60,12 @@ start() {
     ports
 }
 docker network create "$id" >/dev/null
+begin=$(date +%s)
 start
 wait_for unknown.test "$http" 404
 wait_for x "$admin" 200 healthz
+took=$(($(date +%s) - begin))
+[ "$took" -le 10 ] || fail "the first start took $took seconds"
 setup
 api POST /backends '{"name": "Demo", "servers": [{"address": "demo", "port": 80}]}' >/dev/null
 api POST /hosts '{"domains": ["demo.localhost"], "backend_id": 1}' >/dev/null

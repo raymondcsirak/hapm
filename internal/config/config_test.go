@@ -1,29 +1,47 @@
 package config
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"flag"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
 
 func sample() State {
-	return State{HTTPPort: 80,
+	return State{HTTPPort: 80, HTTPSPort: 443, IPv6: true,
+		Certificates: []Certificate{
+			{ID: 1, Source: SourceACME, Challenge: HTTP01, Domains: []string{"secure.example.com"}, PEM: "(certificate 1)\n"},
+			{ID: 2, Source: SourceACME, Challenge: HTTP01, Domains: []string{"pending.example.com"}},
+			{ID: 3, Source: SourceCustom, Domains: []string{"*.example.com", "*.wild.example.com"}, PEM: "(certificate 3)\n"},
+			{ID: 4, Source: SourceCustom, Domains: []string{"unused.example.com"}, PEM: "(certificate 4)\n"},
+		},
 		Backends: []Backend{
-			{ID: 1, Name: "App", Balance: "roundrobin", Servers: []Server{{"my_app", 8080, 3}, {"10.0.0.5", 80, 1}}},
-			{ID: 2, Name: "IPv6", Balance: "leastconn", Servers: []Server{{"2001:db8::1", 80, 1}}},
-			{ID: 5, Name: "Sticky by address", Balance: "source", Servers: []Server{{"10.0.0.6", 80, 1}}},
-			{ID: 6, Name: "Cache", Balance: "uri", Servers: []Server{{"10.0.0.7", 80, 1}}},
-			{ID: 7, Name: "Unused", Balance: "random", Servers: []Server{{"10.0.0.8", 80, 1}, {"missing", 80, 1}}},
+			{ID: 1, Name: "App", Balance: "roundrobin", Servers: []Server{{Address: "my_app", Port: 8080, Weight: 3}, {Address: "10.0.0.5", Port: 80, Weight: 1}}},
+			{ID: 2, Name: "IPv6", Balance: "leastconn", Servers: []Server{{Address: "2001:db8::1", Port: 80, Weight: 1}}},
+			{ID: 5, Name: "Sticky by address", Balance: "source", Servers: []Server{{Address: "10.0.0.6", Port: 80, Weight: 1}}},
+			{ID: 6, Name: "Cache", Balance: "uri", Servers: []Server{{Address: "10.0.0.7", Port: 80, Weight: 1}}},
+			{ID: 8, Name: "HTTPS", Balance: "roundrobin", Servers: []Server{
+				{Address: "app.internal", Port: 443, Weight: 1, TLS: true}, {Address: "10.0.0.9", Port: 443, Weight: 1, TLS: true, TLSSkipVerify: true}}},
+			{ID: 7, Name: "Unused", Balance: "random", Servers: []Server{{Address: "10.0.0.8", Port: 80, Weight: 1}, {Address: "missing", Port: 80, Weight: 1}}},
 		},
 		Hosts: []ProxyHost{
-			{ID: 1, Enabled: true, Domains: []string{"app.example.com", "*.wild.example.com"}, BackendID: 1},
+			{ID: 1, Enabled: true, Domains: []string{"app.example.com", "*.apps.example.com"}, BackendID: 1},
 			{ID: 2, Enabled: true, Domains: []string{"same-backend.example.com"}, BackendID: 1},
 			{ID: 3, Enabled: true, Domains: []string{"v6.example.com"}, BackendID: 2},
 			{ID: 4, Enabled: false, Domains: []string{"off.example.com"}, BackendID: 2},
+			{ID: 5, Enabled: true, Domains: []string{"secure.example.com"}, BackendID: 8, CertificateID: 1, ForceHTTPS: true, HSTS: true},
+			{ID: 6, Enabled: true, Domains: []string{"pending.example.com"}, BackendID: 1, CertificateID: 2, ForceHTTPS: true},
+			{ID: 7, Enabled: true, Domains: []string{"both.example.com", "*.wild.example.com"}, BackendID: 1, CertificateID: 3},
 		}}
 }
 
@@ -58,12 +76,14 @@ func TestMapTargetsExist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"maps/hosts.map", "maps/wildcards.map"} {
-		for line := range strings.Lines(files[name]) {
-			backend := strings.Fields(line)[1]
-			if !strings.Contains(files["haproxy.cfg"], "\nbackend "+backend+"\n") {
-				t.Errorf("%s points to missing backend %s", name, backend)
-			}
+	for line := range strings.Lines(files["maps/domains.map"] + files["maps/wildcards.map"]) {
+		if host := strings.Fields(line)[1]; !strings.Contains(files["maps/backends.map"], host+" ") {
+			t.Errorf("%s has no backend", host)
+		}
+	}
+	for line := range strings.Lines(files["maps/backends.map"]) {
+		if backend := strings.Fields(line)[1]; !strings.Contains(files["haproxy.cfg"], "\nbackend "+backend+"\n") {
+			t.Errorf("missing backend %s", backend)
 		}
 	}
 }
@@ -76,31 +96,39 @@ func TestValidateRejects(t *testing.T) {
 	address := func(a string) func(*State) { return backend(func(b *Backend) { b.Servers[0].Address = a }) }
 	domain := func(d string) func(*State) { return func(s *State) { s.Hosts[0].Domains = []string{d} } }
 	for name, change := range map[string]func(*State){
-		"no HTTP port":           func(s *State) { s.HTTPPort = 0 },
-		"newline in domain":      domain("a.com x\nb.com"),
-		"trailing newline":       domain("a.com\n"),
-		"space in domain":        domain("a.com be_other"),
-		"upper-case domain":      domain("A.com"),
-		"wildcard in middle":     domain("a.*.com"),
-		"empty domain":           domain(""),
-		"bare wildcard":          domain("*."),
-		"options in address":     address("app:80 check"),
-		"newline in address":     address("app\nfrontend evil"),
-		"environment variable":   address("$HOME"),
-		"unix socket address":    address("unix@/run/x.sock"),
-		"port too high":          backend(func(b *Backend) { b.Servers[0].Port = 70000 }),
-		"weight too high":        backend(func(b *Backend) { b.Servers[0].Weight = 257 }),
-		"no weight":              backend(func(b *Backend) { b.Servers[0].Weight = 0 }),
-		"no server":              backend(func(b *Backend) { b.Servers = nil }),
-		"unknown balance":        backend(func(b *Backend) { b.Balance = "roundrobin\n    option evil" }),
-		"no backend name":        backend(func(b *Backend) { b.Name = "" }),
-		"newline in name":        backend(func(b *Backend) { b.Name = "a\nb" }),
-		"duplicate backend name": backend(func(b *Backend) { b.Name = "IPv6" }),
-		"duplicate backend id":   backend(func(b *Backend) { b.ID = 2 }),
-		"no domain":              func(s *State) { s.Hosts[0].Domains = nil },
-		"missing backend":        func(s *State) { s.Hosts[0].BackendID = 99 },
-		"duplicate domain":       domain("v6.example.com"),
-		"domain of disabled one": domain("off.example.com"),
+		"no HTTP port":                  func(s *State) { s.HTTPPort = 0 },
+		"newline in domain":             domain("a.com x\nb.com"),
+		"trailing newline":              domain("a.com\n"),
+		"space in domain":               domain("a.com be_other"),
+		"upper-case domain":             domain("A.com"),
+		"wildcard in middle":            domain("a.*.com"),
+		"empty domain":                  domain(""),
+		"bare wildcard":                 domain("*."),
+		"options in address":            address("app:80 check"),
+		"newline in address":            address("app\nfrontend evil"),
+		"environment variable":          address("$HOME"),
+		"unix socket address":           address("unix@/run/x.sock"),
+		"port too high":                 backend(func(b *Backend) { b.Servers[0].Port = 70000 }),
+		"weight too high":               backend(func(b *Backend) { b.Servers[0].Weight = 257 }),
+		"no weight":                     backend(func(b *Backend) { b.Servers[0].Weight = 0 }),
+		"no server":                     backend(func(b *Backend) { b.Servers = nil }),
+		"unknown balance":               backend(func(b *Backend) { b.Balance = "roundrobin\n    option evil" }),
+		"no backend name":               backend(func(b *Backend) { b.Name = "" }),
+		"newline in name":               backend(func(b *Backend) { b.Name = "a\nb" }),
+		"duplicate backend name":        backend(func(b *Backend) { b.Name = "IPv6" }),
+		"duplicate backend id":          backend(func(b *Backend) { b.ID = 2 }),
+		"no domain":                     func(s *State) { s.Hosts[0].Domains = nil },
+		"missing backend":               func(s *State) { s.Hosts[0].BackendID = 99 },
+		"duplicate domain":              domain("v6.example.com"),
+		"domain of disabled one":        domain("off.example.com"),
+		"missing certificate":           func(s *State) { s.Hosts[0].CertificateID = 99 },
+		"uncovered domain":              func(s *State) { s.Hosts[0].CertificateID = 1 },
+		"forced without HTTPS":          func(s *State) { s.Hosts[0].ForceHTTPS = true },
+		"HSTS without force":            func(s *State) { s.Hosts[4].ForceHTTPS = false },
+		"wildcard by HTTP":              func(s *State) { s.Certificates[1].Domains = []string{"*.example.com"} },
+		"DNS without account":           func(s *State) { s.Certificates[1].Challenge = DNS01 },
+		"unknown challenge":             func(s *State) { s.Certificates[1].Challenge = "x" },
+		"newline in certificate domain": func(s *State) { s.Certificates[1].Domains = []string{"a.com 1\nb.com"} },
 	} {
 		s := sample()
 		change(&s)
@@ -108,4 +136,63 @@ func TestValidateRejects(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
+}
+
+func TestChallengeDomains(t *testing.T) {
+	s := sample()
+	s.Certificates[1].Domains = []string{"www.pending.example.com", "pending.example.com", "secure.example.com"}
+	files, err := Render(s, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := files["maps/acme.map"], "secure.example.com 1\nwww.pending.example.com 1\npending.example.com 1\n"; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestCovers(t *testing.T) {
+	c := Certificate{Domains: []string{"example.com", "*.example.com"}}
+	for domain, want := range map[string]bool{"example.com": true, "a.example.com": true, "*.example.com": true, "a.b.example.com": false, "*.a.example.com": false, "com": false} {
+		if c.Covers(domain) != want {
+			t.Errorf("Covers(%q) = %v", domain, !want)
+		}
+	}
+}
+
+func TestSetPEM(t *testing.T) {
+	chain, key := selfSigned(t, "Shop.example.com", "*.example.com")
+	_, otherKey := selfSigned(t, "other.example.com")
+	var c Certificate
+	for name, pair := range map[string][2]string{"wrong key": {chain, otherKey}, "no key": {chain, ""}, "no certificate": {"", key}, "swapped": {key, chain}} {
+		if err := c.SetPEM(pair[0], pair[1]); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if err := c.SetPEM("some text\n"+chain, key); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(c.PEM, "some text") || strings.Join(c.Domains, " ") != "shop.example.com *.example.com" {
+		t.Errorf("got %v\n%s", c.Domains, c.PEM)
+	}
+	if left := time.Until(c.RenewAt()); left < 59*24*time.Hour || left > 61*24*time.Hour {
+		t.Errorf("a certificate for 90 days is renewed after %v", left)
+	}
+}
+
+func selfSigned(t *testing.T, domains ...string) (chain, key string) {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: domains, NotBefore: time.Now(), NotAfter: time.Now().Add(90 * 24 * time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, c, c, k.Public(), k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}))
 }
