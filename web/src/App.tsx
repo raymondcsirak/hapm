@@ -70,6 +70,7 @@ function Main({ username, version, onSessionLost }: { username: string; version:
   const [saved, setSaved] = useState<Saved>();
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [status, setStatus] = useState<BackendStatus[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [error, setError] = useState("");
 
   const failed = useCallback(
@@ -81,7 +82,8 @@ function Main({ username, version, onSessionLost }: { username: string; version:
   );
   const loadStatus = useCallback(async () => {
     try {
-      const [status, certificates] = await Promise.all([api.status(), api.certificates()]);
+      const [status, certificates, warnings] = await Promise.all([api.status(), api.certificates(), api.warnings()]);
+      setWarnings(warnings);
       setStatus(status);
       setCertificates(certificates);
       setError("");
@@ -128,6 +130,11 @@ function Main({ username, version, onSessionLost }: { username: string; version:
       </header>
       <main>
         <ErrorText>{error}</ErrorText>
+        {warnings.map((warning) => (
+          <p key={warning} className="warning" role="alert">
+            {warning}
+          </p>
+        ))}
         {data && page === "hosts" && <Hosts {...data} />}
         {data && page === "backends" && <Backends {...data} />}
         {data && page === "access" && <Access {...data} />}

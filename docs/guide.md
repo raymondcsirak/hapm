@@ -54,7 +54,7 @@ A host connects one or more domains to a backend, which is a group of servers. P
 - `*.example.com` covers every direct subdomain. A host with the exact name wins.
 - Several hosts can use the same backend. Choose the existing one under **Send traffic to**.
 - WebSockets work without a setting.
-- The server gets the visitor's address in `X-Forwarded-For` and the protocol in `X-Forwarded-Proto`. Values that the visitor sent are removed.
+- The server gets the visitor's address in `X-Forwarded-For` and `X-Real-IP`, and the protocol in `X-Forwarded-Proto`. Values that the visitor sent are removed.
 
 A change is live when the dialog closes. If HAProxy does not accept it, nothing changes and the dialog says why.
 
@@ -199,5 +199,20 @@ Everything that must survive is in `/data`.
 | A redirect loop | The server redirects to HTTPS by itself. Make it trust `X-Forwarded-Proto`, or let HAPM connect to it with HTTPS |
 | "port … is not available" when saving | Another program has the port. `ss -ltnp` on the host shows which |
 | No certificate | **Certificates** has the answer of Let's Encrypt. Usually the domain does not point here yet, or port 80 is closed in the router |
+
+### "This machine does not let HAProxy stop its old processes"
+
+After a change, HAProxy starts a new process and tells the old one to stop. Some systems block that inside containers. It was seen with Docker's AppArmor profile on Ubuntu 26.04. HAPM then closes the ports of the old processes itself, so your changes are live, but every change leaves a process in memory until the container restarts.
+
+To solve it, turn off that profile for this container in `compose.yml`, and run `docker compose up -d`:
+
+```yaml
+    security_opt:
+      - apparmor=unconfined
+```
+
+This removes one layer of protection around the container. Docker's other limits stay, and HAPM and HAProxy do not run as root. If you prefer to keep the profile, restart the container after many changes.
+
+### Logs
 
 `docker compose logs hapm` has the log of HAPM and HAProxy. Your sites keep running if only the admin page is down.

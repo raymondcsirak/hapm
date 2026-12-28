@@ -608,3 +608,97 @@ func certificate(t *testing.T, domains ...string) config.Certificate {
 	}
 	return result
 }
+
+// A server that has just stopped is still "up" until the next health check.
+func TestVisitorsDoNotNoticeADeadServer(t *testing.T) {
+	for _, balance := range []string{"roundrobin", "leastconn", "random", "source", "uri"} {
+		p, s := start(t)
+		var servers []config.Server
+		stop := map[string]func(){}
+		for _, name := range []string{"a", "b"} {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, name) }))
+			defer srv.Close()
+			stop[name] = srv.Close
+			servers = append(servers, config.Server{Address: "127.0.0.1", Port: srv.Listener.Addr().(*net.TCPAddr).Port, Weight: 1})
+		}
+		next := withHost(s, servers...)
+		next.Backends[0].Balance = balance
+		if err := p.Apply(t.Context(), next, saved); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(200 * time.Millisecond) // for the first health check
+		_, first := get(s.HTTPPort, domain)
+		stop[first]() // with source and uri, all requests go to this one
+		begin := time.Now()
+		for i := range 6 {
+			if code, body := get(s.HTTPPort, domain); code != 200 {
+				t.Errorf("%s, request %d: %d %s", balance, i, code, body)
+			}
+		}
+		if took := time.Since(begin); took > time.Second {
+			t.Errorf("%s: the requests took %v", balance, took)
+		}
+	}
+}
+
+func TestForgedClientAddress(t *testing.T) {
+	p, s := start(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, r.Header["X-Real-Ip"], r.Header["X-Forwarded-For"], r.Header["Forwarded"])
+	}))
+	defer srv.Close()
+	next := withHost(s, config.Server{Address: "127.0.0.1", Port: srv.Listener.Addr().(*net.TCPAddr).Port, Weight: 1})
+	if err := p.Apply(t.Context(), next, saved); err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequest("GET", fmt.Sprintf("http://127.0.0.1:%d/", s.HTTPPort), nil)
+	req.Host = domain
+	for _, name := range []string{"X-Real-IP", "X-Forwarded-For"} {
+		req.Header.Set(name, "192.0.2.66")
+	}
+	req.Header.Set("Forwarded", "for=192.0.2.66")
+	res, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if body, _ := io.ReadAll(res.Body); string(body) != "[127.0.0.1] [127.0.0.1] []" {
+		t.Errorf("got %s", body)
+	}
+}
+
+// Many servers refuse an HTTPS connection that does not name a domain.
+func TestHealthCheckNamesTheDomain(t *testing.T) {
+	p, s := start(t)
+	p.StatsSocket = "/run/hapm/haproxy.sock"
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") }))
+	srv.TLS = &tls.Config{GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		if hello.ServerName != domain {
+			return nil, errors.New("unknown domain")
+		}
+		return nil, nil
+	}}
+	srv.StartTLS()
+	defer srv.Close()
+	next := withHost(s, config.Server{Address: "127.0.0.1", Port: srv.Listener.Addr().(*net.TCPAddr).Port, Weight: 1, TLS: true, TLSSkipVerify: true})
+	if err := p.Apply(t.Context(), next, saved); err != nil {
+		t.Fatal(err)
+	}
+	var got ServerStatus
+	for range 50 {
+		live, err := p.Status(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got = live["be_1/s1"]; strings.HasPrefix(got.Check, "L6") {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if got.Status != "up" || got.Check != "L6OK" {
+		t.Errorf("status: %+v", got)
+	}
+	if w := p.Warning(); w != "" {
+		t.Errorf("warning: %s", w)
+	}
+}

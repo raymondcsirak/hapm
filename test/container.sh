@@ -138,6 +138,28 @@ took=$(($(date +%s) - begin))
 [ "$took" -le 5 ] || fail "a change took $took seconds with three unknown names"
 echo "ok: names that do not resolve do not hold up a change"
 
+# --- A machine that blocks signals between processes, as some AppArmor profiles do ---
+
+cat >"$backup" <<'EOF'
+{"defaultAction": "SCMP_ACT_ALLOW", "syscalls": [{"names": ["kill"], "action": "SCMP_ACT_ERRNO", "errnoRet": 13}]}
+EOF
+docker rm -f "$id" >/dev/null
+docker volume rm "$id" >/dev/null
+docker run -d --name "$id" --network "$id" --security-opt "seccomp=$backup" -v "$id:/data" \
+    -p 127.0.0.1::80 -p 127.0.0.1::81 "$image" >/dev/null
+ports
+wait_for x "$admin" 200 healthz
+setup
+api POST /hosts '{"domains": ["demo.localhost"], "backend": {"name": "Demo", "servers": [{"address": "demo", "port": 80}]}}' >/dev/null
+wait_for demo.localhost "$http" 200
+api POST /access-lists '{"name": "Nobody", "rules": [{"action": "deny", "source": "0.0.0.0/0"}]}' >/dev/null
+api PUT /hosts/1 '{"domains": ["demo.localhost"], "backend_id": 1, "access_list_id": 1}' >/dev/null
+for _ in $(seq 100); do
+    [ "$(code demo.localhost "$http")" = 403 ] || fail "an old process still serves the old rules"
+done
+api GET /warnings | grep -q AppArmor || fail "no warning about old processes"
+echo "ok: a change is live even if old processes cannot be stopped"
+
 # --- Host networking: needs port 80 on this machine ---
 
 docker rm -f "$id" >/dev/null

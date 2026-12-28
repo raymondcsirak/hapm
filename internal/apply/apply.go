@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	"github.com/raymondcsirak/hapm/internal/config"
 )
@@ -31,6 +32,8 @@ type Pipeline struct {
 
 	mu     sync.Mutex
 	loaded bool // HAProxy is known to run the current generation
+
+	warning atomic.Pointer[string]
 }
 
 // Init writes and selects a first generation if there is none. It runs before

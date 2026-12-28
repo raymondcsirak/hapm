@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/netip"
 	"os/exec"
@@ -18,13 +19,20 @@ import (
 	"github.com/raymondcsirak/hapm/internal/config"
 )
 
+// RejectedError is a config that HAProxy cannot run on this machine. It was
+// refused before it had any effect.
+type RejectedError struct{ Err error }
+
+func (e *RejectedError) Error() string { return e.Err.Error() }
+func (e *RejectedError) Unwrap() error { return e.Err }
+
 // check runs "haproxy -c" on a config file.
 func (p *Pipeline) check(ctx context.Context, cfg string) error {
 	cmd := exec.CommandContext(ctx, p.HAProxy, "-c", "-f", cfg)
 	cmd.Env = []string{} // may hold DNS credentials while a certificate is requested
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("haproxy rejected the config: %w\n%s", err, out)
+		return &RejectedError{fmt.Errorf("haproxy rejected the config: %w\n%s", err, out)}
 	}
 	return nil
 }
@@ -88,7 +96,10 @@ func preflight(ports []int) error {
 			l.Close()
 		}
 	}
-	return errors.Join(errs...)
+	if len(errs) > 0 {
+		return &RejectedError{errors.Join(errs...)}
+	}
+	return nil
 }
 
 // reload asks the HAProxy master to load the current config. The master answers
@@ -98,7 +109,99 @@ func (p *Pipeline) reload(ctx context.Context) error {
 	if !strings.HasPrefix(out, "Success=1") {
 		return errors.Join(fmt.Errorf("haproxy failed to reload:\n%s", out), err)
 	}
+	p.closeOldWorkers(ctx)
 	return nil
+}
+
+const stuckWarning = "This machine does not let HAProxy stop its old processes, so every change leaves one behind. " +
+	"HAPM closed their ports, and your changes are live, but each process uses memory until you restart the container. " +
+	"The usual reason is AppArmor. The user guide says what to do about it."
+
+const stuckOpenWarning = "This machine does not let HAProxy stop its old processes, and HAPM could not close their ports. " +
+	"Some visitors still get an old configuration, access lists included. Restart the container now. " +
+	"The usual reason is AppArmor. The user guide says what to do about it."
+
+// closeOldWorkers makes sure that only the new worker takes connections. After a
+// reload, the master sends a signal to the old workers to stop. Where the system
+// blocks it, they would go on serving their old config next to the new one.
+func (p *Pipeline) closeOldWorkers(ctx context.Context) {
+	serving, err := p.servingOldWorkers(ctx)
+	for end := time.Now().Add(time.Second); (err != nil || len(serving) > 0) && time.Now().Before(end); {
+		time.Sleep(20 * time.Millisecond) // the signal needs a moment
+		serving, err = p.servingOldWorkers(ctx)
+	}
+	warning := ""
+	for _, pid := range serving {
+		warning = stuckWarning
+		err = errors.Join(err, p.closeWorker(ctx, pid))
+	}
+	if err != nil {
+		log.Printf("cannot stop old haproxy workers: %v", err)
+		warning = stuckOpenWarning
+	}
+	if warning != "" && warning != p.Warning() {
+		log.Print(warning)
+	}
+	p.warning.Store(&warning)
+}
+
+// Warning says what is wrong with the last reload, although it went live.
+func (p *Pipeline) Warning() string {
+	if w := p.warning.Load(); w != nil {
+		return *w
+	}
+	return ""
+}
+
+// servingOldWorkers returns the PIDs of old workers that were not told to stop.
+func (p *Pipeline) servingOldWorkers(ctx context.Context) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	out, err := command(ctx, p.MasterSocket, "show proc")
+	if err != nil {
+		return nil, err
+	}
+	_, old, _ := strings.Cut(out, "# old workers\n")
+	old, _, _ = strings.Cut(old, "#")
+	var serving []string
+	for line := range strings.Lines(old) {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[1] != "worker" {
+			continue
+		}
+		info, err := command(ctx, p.MasterSocket, "@!"+fields[0]+" show info")
+		if err != nil {
+			return nil, err
+		}
+		// The answer is empty if it has just exited.
+		if strings.Contains(info, "\nStopping: 0\n") {
+			serving = append(serving, fields[0])
+		}
+	}
+	return serving, nil
+}
+
+// closeWorker closes the frontends of a worker. Open connections end after the
+// current request, or when a TCP connection is done, as in a normal reload.
+func (p *Pipeline) closeWorker(ctx context.Context, pid string) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	out, err := command(ctx, p.MasterSocket, "@!"+pid+" show stat -1 1 -1")
+	if err != nil {
+		return err
+	}
+	rows, err := parseStats(out)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		out, e := command(ctx, p.MasterSocket, "@!"+pid+" shutdown frontend "+row["pxname"])
+		if out = strings.TrimSpace(out); e == nil && out != "" && !strings.Contains(out, "already shut down") {
+			e = fmt.Errorf("worker %s, %s: %s", pid, row["pxname"], out)
+		}
+		err = errors.Join(err, e)
+	}
+	return err
 }
 
 // ServerStatus is the live state of one server.
@@ -136,6 +239,10 @@ func (p *Pipeline) stats(ctx context.Context, types string) ([]map[string]string
 	if err != nil {
 		return nil, err
 	}
+	return parseStats(out)
+}
+
+func parseStats(out string) ([]map[string]string, error) {
 	lines, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(out, "# "))).ReadAll()
 	if err != nil {
 		return nil, fmt.Errorf("cannot read haproxy statistics: %w", err)
@@ -237,9 +344,17 @@ func command(ctx context.Context, socket, line string) (string, error) {
 		return "", fmt.Errorf("cannot reach haproxy: %w", err)
 	}
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(30 * time.Second))
+	deadline := time.Now().Add(30 * time.Second)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	conn.SetDeadline(deadline)
 	if _, err := io.WriteString(conn, line+"\n"); err != nil {
 		return "", fmt.Errorf("cannot send %q to haproxy: %w", line, err)
+	}
+	// The master answers some commands only after the last one has arrived.
+	if err := conn.(*net.UnixConn).CloseWrite(); err != nil {
+		return "", err
 	}
 	out, err := io.ReadAll(conn)
 	return string(out), err

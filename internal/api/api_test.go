@@ -582,6 +582,9 @@ func TestBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer taken.Close()
+	if got := c.do(422, "POST", "/services", fmt.Sprintf(`{"name": "S", "port": %d, "backend_id": 1}`, port+2)); !strings.Contains(got, "not available") {
+		t.Errorf("error: %s", got)
+	}
 	if got := upload(c, 422, "backup password", ""); !strings.Contains(got, "HAProxy cannot run this backup here") {
 		t.Errorf("error: %s", got)
 	}

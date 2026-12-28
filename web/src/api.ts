@@ -122,6 +122,7 @@ export const api = {
       : unwrap(client.POST("/dns-credentials", { body })),
   deleteDNSAccount: (accountId: number) => unwrap(client.DELETE("/dns-credentials/{id}", id(accountId))),
 
+  warnings: () => unwrap(client.GET("/warnings")),
   status: () => unwrap(client.GET("/status")),
   traffic: () => unwrap(client.GET("/traffic")),
   applies: () => unwrap(client.GET("/applies")),
