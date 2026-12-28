@@ -435,6 +435,7 @@ func TestAccessRedirectsAndAdvanced(t *testing.T) {
 	c.do(200, "POST", "/hosts", `{"domains": ["old.test"], "redirect": {"url": "https://new.test/a%20b/", "code": 301, "keep_path": true}}`)
 	c.do(200, "POST", "/hosts", `{"domains": ["page.test"], "redirect": {"url": "https://new.test/$x?y=(1)#z"}}`)
 	want(301, "https://new.test/a%20b/deep?q=1", "old.test", "/deep?q=1", "", "")
+	want(301, "https://new.test/a%20b/.well-known/acme-challenge/x", "old.test", "/.well-known/acme-challenge/x", "", "") // no certificate here
 	want(302, "https://new.test/$x?y=(1)#z", "page.test", "/deep?q=1", "", "")
 
 	// Access lists.

@@ -92,7 +92,7 @@ frontend fe_http
     http-request set-var(txn.access) var(txn.host),map(maps/access.map) unless is_acme is_acme_domain
 {{- template "access" .}}
 {{- range .Redirects}}
-    http-request redirect {{.Rule}} if { var(txn.host) -m str {{.Host}} } !is_acme
+    http-request redirect {{.Rule}} if { var(txn.host) -m str {{.Host}} } !is_acme or { var(txn.host) -m str {{.Host}} } !is_acme_domain
 {{- end}}
     use_backend be_acme if is_acme is_acme_domain
 {{- template "route"}}
