@@ -33,6 +33,7 @@ One caveat: a test with four busy clients saw 4 TLS connections closed early ove
 ## Upstream names
 
 - By default, one upstream name that does not resolve stops HAProxy from starting. `init-addr libc,none` starts it with that server disabled.
+- At start and in `haproxy -c`, `libc` lookups run one after another. With DNS that does not answer, each unknown name took about 4 seconds, both times. HAPM therefore looks names up first, all at once for at most 2 seconds, and writes `init-addr none` for those that fail. HAProxy keeps trying them through its `resolvers` section.
 - A `resolvers` section asks DNS only. A name that exists only in `/etc/hosts`, such as `host.docker.internal`, resolves at start and is then taken down when `hold nx` expires. Long `hold` times for failed lookups prevent that.
 - The cost: after a container is removed, HAProxy keeps its old address. If Docker gives that address to another container, traffic can reach the wrong one until the name resolves again.
 

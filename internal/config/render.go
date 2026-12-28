@@ -23,14 +23,18 @@ func ServerName(index int) string { return fmt.Sprintf("s%d", index+1) }
 // Files maps a path relative to the generation directory to its content.
 type Files map[string]string
 
-// Render validates the state and turns it into HAProxy files. The same state
-// always gives the same output.
-func Render(s State) (Files, error) {
+// Render validates the state and turns it into HAProxy files. The same input
+// always gives the same output. HAProxy does not look up unresolved names while
+// it starts, only later.
+func Render(s State, unresolved map[string]bool) (Files, error) {
 	if err := s.Validate(); err != nil {
 		return nil, err
 	}
 	var cfg, hosts, wildcards strings.Builder
-	if err := tmpl.Execute(&cfg, s); err != nil {
+	if err := tmpl.Execute(&cfg, struct {
+		State
+		Unresolved map[string]bool
+	}{s, unresolved}); err != nil {
 		return nil, err
 	}
 	for _, h := range s.Hosts {

@@ -43,7 +43,7 @@ func (p *Pipeline) Init(ctx context.Context, s config.State) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	files, err := config.Render(s)
+	files, err := config.Render(s, nil)
 	if err != nil {
 		return err
 	}
@@ -57,7 +57,7 @@ func (p *Pipeline) Init(ctx context.Context, s config.State) error {
 // Apply makes HAProxy run the state, then calls commit. If any step fails,
 // HAProxy and the files go back to what they were and commit has no effect.
 func (p *Pipeline) Apply(ctx context.Context, s config.State, commit func() error) error {
-	files, err := config.Render(s)
+	files, err := config.Render(s, unresolved(ctx, s))
 	if err != nil {
 		return err
 	}

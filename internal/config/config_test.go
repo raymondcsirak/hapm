@@ -17,7 +17,7 @@ func sample() State {
 			{ID: 2, Name: "IPv6", Balance: "leastconn", Servers: []Server{{"2001:db8::1", 80, 1}}},
 			{ID: 5, Name: "Sticky by address", Balance: "source", Servers: []Server{{"10.0.0.6", 80, 1}}},
 			{ID: 6, Name: "Cache", Balance: "uri", Servers: []Server{{"10.0.0.7", 80, 1}}},
-			{ID: 7, Name: "Unused", Balance: "random", Servers: []Server{{"10.0.0.8", 80, 1}}},
+			{ID: 7, Name: "Unused", Balance: "random", Servers: []Server{{"10.0.0.8", 80, 1}, {"missing", 80, 1}}},
 		},
 		Hosts: []ProxyHost{
 			{ID: 1, Enabled: true, Domains: []string{"app.example.com", "*.wild.example.com"}, BackendID: 1},
@@ -28,7 +28,7 @@ func sample() State {
 }
 
 func TestRenderGolden(t *testing.T) {
-	files, err := Render(sample())
+	files, err := Render(sample(), map[string]bool{"missing": true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestRenderGolden(t *testing.T) {
 
 // haproxy -c accepts maps that point to missing backends, so check it here.
 func TestMapTargetsExist(t *testing.T) {
-	files, err := Render(sample())
+	files, err := Render(sample(), map[string]bool{"missing": true})
 	if err != nil {
 		t.Fatal(err)
 	}

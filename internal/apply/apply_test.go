@@ -206,7 +206,7 @@ func TestRejectedChangeHasNoEffect(t *testing.T) {
 
 	busy := good
 	busy.HTTPPort = busyPort(t)
-	broken, err := config.Render(good)
+	broken, err := config.Render(good, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestFailedReloadRestoresPrevious(t *testing.T) {
 	}
 	current, count := generationsOnDisk(t, p)
 	bad := withHost(config.State{HTTPPort: busyPort(t)}, upstream(t, "bad"))
-	files, err := config.Render(bad)
+	files, err := config.Render(bad, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,7 @@ func TestRetryAfterFailedRollback(t *testing.T) {
 func TestRestartFinishesInterruptedApply(t *testing.T) {
 	p, s := start(t)
 	next := withHost(s, upstream(t, "next"))
-	files, err := config.Render(next)
+	files, err := config.Render(next, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

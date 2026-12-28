@@ -49,6 +49,6 @@ backend {{backend .ID}}
     hash-type consistent
 {{- end}}
 {{- range $i, $s := .Servers}}
-    server {{server $i}} {{address $s}} weight {{$s.Weight}} check
+    server {{server $i}} {{address $s}} weight {{$s.Weight}} check{{if index $.Unresolved $s.Address}} init-addr none{{end}}
 {{- end}}
 {{end -}}
