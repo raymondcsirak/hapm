@@ -73,12 +73,62 @@ func (s *Store) Login(ctx context.Context, username, password string) (string, e
 		return "", ErrBadLogin
 	}
 	token, now := rand.Text(), time.Now()
-	return token, s.write(ctx, func(tx *sql.Tx) error {
+	err = s.write(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.Exec("DELETE FROM sessions WHERE expires_at <= ?", now.Unix()); err != nil {
 			return err
 		}
-		_, err := tx.Exec("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
-			hashToken(token), id, now.Add(SessionLifetime).Unix())
+		// The password may have changed since it was checked above.
+		res, err := tx.Exec(`INSERT INTO sessions (token_hash, user_id, expires_at)
+			SELECT ?, id, ? FROM users WHERE id = ? AND password_hash = ?`,
+			hashToken(token), now.Add(SessionLifetime).Unix(), id, hash)
+		return oneRow(res, err)
+	})
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+// ChangePassword also ends all other sessions of the user.
+func (s *Store) ChangePassword(ctx context.Context, username, current, next, token string) error {
+	var id int
+	var hash string
+	if err := s.db.QueryRowContext(ctx, "SELECT id, password_hash FROM users WHERE username = ?", username).Scan(&id, &hash); err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(current)) != nil {
+		return ErrBadLogin
+	}
+	return s.setPassword(ctx, id, hash, next, hashToken(token))
+}
+
+// ResetPassword gives the user a random password and ends all sessions. It is
+// for people who can run commands in the container.
+func (s *Store) ResetPassword(ctx context.Context) (username, password string, err error) {
+	var id int
+	var hash string
+	err = s.db.QueryRowContext(ctx, "SELECT id, username, password_hash FROM users ORDER BY id LIMIT 1").Scan(&id, &username, &hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", ErrNotFound
+	} else if err != nil {
+		return "", "", err
+	}
+	password = rand.Text()
+	return username, password, s.setPassword(ctx, id, hash, password, []byte{})
+}
+
+// setPassword fails with ErrBadLogin if the password is no longer the old one.
+func (s *Store) setPassword(ctx context.Context, id int, oldHash, password string, keepSession []byte) error {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.Exec("UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?", string(hash), id, oldHash)
+		if err := oneRow(res, err); err != nil {
+			return err
+		}
+		_, err = tx.Exec("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", id, keepSession)
 		return err
 	})
 }
@@ -100,6 +150,19 @@ func (s *Store) Logout(ctx context.Context, token string) error {
 		_, err := tx.Exec("DELETE FROM sessions WHERE token_hash = ?", hashToken(token))
 		return err
 	})
+}
+
+// oneRow returns ErrBadLogin if the statement changed nothing.
+func oneRow(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrBadLogin
+	}
+	return nil
 }
 
 func hashToken(token string) []byte {

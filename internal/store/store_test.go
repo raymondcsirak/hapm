@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/raymondcsirak/hapm/internal/config"
 )
@@ -24,11 +25,11 @@ func open(t *testing.T, path string) *Store {
 
 func applyOK(_ context.Context, _ config.State, commit func() error) error { return commit() }
 
-func add(name, domain string) func(*config.State) error {
-	return func(s *config.State) error {
-		s.Backends = append(s.Backends, config.Backend{Name: name, Servers: []config.Server{{Address: "App", Port: 80}, {Address: "10.0.0.1", Port: 81, Weight: 9}}})
-		s.Hosts = append(s.Hosts, config.ProxyHost{Enabled: true, Domains: []string{domain, "a." + domain}, BackendID: len(s.Backends)})
-		return nil
+func add(name, domain string) func(*config.State) (string, error) {
+	return func(s *config.State) (string, error) {
+		id := s.AddBackend(config.Backend{Name: name, Servers: []config.Server{{Address: "App", Port: 80}, {Address: "10.0.0.1", Port: 81, Weight: 9}}})
+		s.AddHost(config.ProxyHost{Enabled: true, Domains: []string{domain, "a." + domain}, BackendID: id})
+		return "add " + name, nil
 	}
 }
 
@@ -44,7 +45,7 @@ func state(t *testing.T, s *Store) config.State {
 func TestStateSurvivesReopen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hapm.db")
 	s := open(t, path)
-	if err := s.Change(t.Context(), "me", "one", add("one", "One.test"), applyOK); err != nil {
+	if err := s.Change(t.Context(), "me", add("one", "One.test"), applyOK); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.CreateFirstUser(t.Context(), "me", "correct horse"); err != nil {
@@ -57,7 +58,7 @@ func TestStateSurvivesReopen(t *testing.T) {
 	s.Close()
 
 	s = open(t, path)
-	want := config.State{HTTPPort: 80,
+	want := config.State{HTTPPort: 80, NextBackendID: 2, NextHostID: 2,
 		Backends: []config.Backend{{ID: 1, Name: "one", Balance: "roundrobin", Servers: []config.Server{{Address: "app", Port: 80, Weight: 1}, {Address: "10.0.0.1", Port: 81, Weight: 9}}}},
 		Hosts:    []config.ProxyHost{{ID: 1, Enabled: true, Domains: []string{"one.test", "a.one.test"}, BackendID: 1}}}
 	if got := state(t, s); !reflect.DeepEqual(got, want) {
@@ -73,18 +74,18 @@ func TestStateSurvivesReopen(t *testing.T) {
 
 func TestFailedChangeIsNotSaved(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "hapm.db"))
-	if err := s.Change(t.Context(), "me", "one", add("one", "one.test"), applyOK); err != nil {
+	if err := s.Change(t.Context(), "me", add("one", "one.test"), applyOK); err != nil {
 		t.Fatal(err)
 	}
 	before := state(t, s)
 
 	boom := errors.New("haproxy said no")
-	err := s.Change(t.Context(), "me", "two", add("two", "two.test"), func(context.Context, config.State, func() error) error { return boom })
+	err := s.Change(t.Context(), "me", add("two", "two.test"), func(context.Context, config.State, func() error) error { return boom })
 	if !errors.Is(err, boom) {
 		t.Errorf("got %v, want %v", err, boom)
 	}
 	var invalid *InvalidError
-	err = s.Change(t.Context(), "me", "three", add("three", "one.test"), func(context.Context, config.State, func() error) error {
+	err = s.Change(t.Context(), "me", add("three", "one.test"), func(context.Context, config.State, func() error) error {
 		t.Error("an invalid state reached HAProxy")
 		return nil
 	})
@@ -111,7 +112,7 @@ func TestFailedChangeIsNotSaved(t *testing.T) {
 func TestChangeOutlivesItsCaller(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "hapm.db"))
 	ctx, cancel := context.WithCancel(t.Context())
-	err := s.Change(ctx, "me", "one", add("one", "one.test"), func(_ context.Context, _ config.State, commit func() error) error {
+	err := s.Change(ctx, "me", add("one", "one.test"), func(_ context.Context, _ config.State, commit func() error) error {
 		cancel()
 		return commit()
 	})
@@ -122,15 +123,15 @@ func TestChangeOutlivesItsCaller(t *testing.T) {
 
 func TestIDsAreNotReused(t *testing.T) {
 	s := open(t, filepath.Join(t.TempDir(), "hapm.db"))
-	empty := func(st *config.State) error { st.Hosts, st.Backends = nil, nil; return nil }
-	for _, edit := range []func(*config.State) error{add("one", "one.test"), empty} {
-		if err := s.Change(t.Context(), "me", "x", edit, applyOK); err != nil {
+	empty := func(st *config.State) (string, error) { st.Hosts, st.Backends = nil, nil; return "empty", nil }
+	for _, edit := range []func(*config.State) (string, error){add("one", "one.test"), empty} {
+		if err := s.Change(t.Context(), "me", edit, applyOK); err != nil {
 			t.Fatal(err)
 		}
 	}
-	err := s.Change(t.Context(), "me", "x", func(st *config.State) error {
-		st.Backends = []config.Backend{{Name: "new", Servers: []config.Server{{Address: "app", Port: 80}}}}
-		return nil
+	err := s.Change(t.Context(), "me", func(st *config.State) (string, error) {
+		st.AddBackend(config.Backend{Name: "new", Servers: []config.Server{{Address: "app", Port: 80}}})
+		return "new", nil
 	}, applyOK)
 	if err != nil {
 		t.Fatal(err)
@@ -169,10 +170,75 @@ func TestUsers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	other, err := s.Login(t.Context(), "me", "correct horse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ChangePassword(t.Context(), "me", "wrong", "battery staple", token); !errors.Is(err, ErrBadLogin) {
+		t.Errorf("password changed without the old one: %v", err)
+	}
+	if err := s.ChangePassword(t.Context(), "me", "correct horse", "battery staple", token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Login(t.Context(), "me", "correct horse"); !errors.Is(err, ErrBadLogin) {
+		t.Errorf("the old password still works: %v", err)
+	}
+	if _, err := s.SessionUser(t.Context(), other); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another session survived the change: %v", err)
+	}
+	if name, err := s.SessionUser(t.Context(), token); name != "me" {
+		t.Errorf("the current session ended: %v", err)
+	}
 	if err := s.Logout(t.Context(), token); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SessionUser(t.Context(), token); !errors.Is(err, ErrNotFound) {
 		t.Errorf("session works after logout: %v", err)
+	}
+}
+
+func TestResetPassword(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "hapm.db"))
+	if _, _, err := s.ResetPassword(t.Context()); !errors.Is(err, ErrNotFound) {
+		t.Errorf("reset without a user: %v", err)
+	}
+	if err := s.CreateFirstUser(t.Context(), "me", "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.Login(t.Context(), "me", "correct horse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, password, err := s.ResetPassword(t.Context())
+	if err != nil || name != "me" {
+		t.Fatalf("got %q, %v", name, err)
+	}
+	if _, err := s.SessionUser(t.Context(), token); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a session survived the reset: %v", err)
+	}
+	if _, err := s.Login(t.Context(), name, password); err != nil {
+		t.Errorf("the new password does not work: %v", err)
+	}
+}
+
+// A login that checked the old password must not get a session after a reset.
+func TestLoginDuringReset(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "hapm.db"))
+	if err := s.CreateFirstUser(t.Context(), "me", "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock() // holds the login back after its password check
+	result := make(chan error)
+	go func() {
+		_, err := s.Login(t.Context(), "me", "correct horse")
+		result <- err
+	}()
+	time.Sleep(time.Second)
+	if _, err := s.db.Exec("UPDATE users SET password_hash = 'new'"); err != nil {
+		t.Error(err)
+	}
+	s.mu.Unlock()
+	if err := <-result; !errors.Is(err, ErrBadLogin) {
+		t.Errorf("got %v, want %v", err, ErrBadLogin)
 	}
 }

@@ -1,7 +1,8 @@
 // Command hapm manages an HAProxy instance.
 //
-//	hapm init    write a first config if there is none
-//	hapm serve   apply the wanted state and serve the admin API
+//	hapm init             write a first config if there is none
+//	hapm serve            apply the saved state and serve the admin UI
+//	hapm reset-password   set a random password and print it
 package main
 
 import (
@@ -9,6 +10,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -21,9 +23,11 @@ import (
 	"github.com/raymondcsirak/hapm/internal/apply"
 	"github.com/raymondcsirak/hapm/internal/config"
 	"github.com/raymondcsirak/hapm/internal/store"
+	"github.com/raymondcsirak/hapm/web"
 )
 
 const (
+	database     = "/data/hapm.db"
 	masterSocket = "/run/hapm/master.sock"
 	statsSocket  = "/run/hapm/haproxy.sock"
 )
@@ -48,8 +52,10 @@ func main() {
 		err = p.Init(ctx, config.State{HTTPPort: httpPort})
 	case "serve":
 		err = serve(ctx, p)
+	case "reset-password":
+		err = resetPassword(ctx)
 	default:
-		err = errors.New("usage: hapm init|serve")
+		err = errors.New("usage: hapm init|serve|reset-password")
 	}
 	if err != nil {
 		log.Fatal(err)
@@ -57,7 +63,7 @@ func main() {
 }
 
 func serve(ctx context.Context, p *apply.Pipeline) error {
-	db, err := store.Open(ctx, "/data/hapm.db", httpPort)
+	db, err := store.Open(ctx, database, httpPort)
 	if err != nil {
 		return err
 	}
@@ -76,7 +82,7 @@ func serve(ctx context.Context, p *apply.Pipeline) error {
 		log.Print("config applied")
 	}
 
-	server := &api.Server{Store: db, Pipeline: p}
+	server := &api.Server{Store: db, Pipeline: p, UI: web.Files()}
 	if done, err := db.HasUsers(ctx); err != nil {
 		return err
 	} else if !done {
@@ -99,11 +105,27 @@ func serve(ctx context.Context, p *apply.Pipeline) error {
 		defer cancel()
 		srv.Shutdown(wait)
 	}()
-	log.Printf("admin API on %s", srv.Addr)
+	log.Printf("admin UI on %s", srv.Addr)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	<-stopped
+	return nil
+}
+
+func resetPassword(ctx context.Context) error {
+	db, err := store.Open(ctx, database, httpPort)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	username, password, err := db.ResetPassword(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return errors.New("there is no user yet; use the setup token from the log")
+	} else if err != nil {
+		return err
+	}
+	fmt.Printf("user name: %s\nnew password: %s\n", username, password)
 	return nil
 }
 

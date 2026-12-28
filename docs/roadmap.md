@@ -52,10 +52,10 @@ Database and API:
 
 UI:
 
-- [ ] Setup, login, and changing the password
-- [ ] A way back in after a forgotten password
-- [ ] Hosts and backends, with a shortcut that creates both at once
-- [ ] Health, history and rollback
+- [x] Setup, login, and changing the password
+- [x] A way back in after a forgotten password
+- [x] Hosts and backends, with a shortcut that creates both at once
+- [x] Health, history and rollback
 
 ### M2: TLS
 

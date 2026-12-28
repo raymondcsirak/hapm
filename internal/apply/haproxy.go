@@ -7,9 +7,13 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/raymondcsirak/hapm/internal/config"
 )
 
 // check runs "haproxy -c" on a config file.
@@ -19,6 +23,36 @@ func (p *Pipeline) check(ctx context.Context, cfg string) error {
 		return fmt.Errorf("haproxy rejected the config: %w\n%s", err, out)
 	}
 	return nil
+}
+
+// unresolved returns the server names that do not resolve now. HAProxy looks
+// names up one by one and twice per change, and with slow DNS each failure costs
+// it several seconds. Here they run at the same time, with a limit.
+func unresolved(ctx context.Context, s config.State) map[string]bool {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	failed := map[string]bool{}
+	seen := map[string]bool{}
+	for _, b := range s.Backends {
+		for _, srv := range b.Servers {
+			name := srv.Address
+			if _, err := netip.ParseAddr(name); err == nil || seen[name] {
+				continue
+			}
+			seen[name] = true
+			wg.Go(func() {
+				if _, err := net.DefaultResolver.LookupNetIP(ctx, "ip", name); err != nil {
+					mu.Lock()
+					defer mu.Unlock()
+					failed[name] = true
+				}
+			})
+		}
+	}
+	wg.Wait()
+	return failed
 }
 
 // preflight binds and releases each port. "haproxy -c" does not notice a busy

@@ -2,7 +2,7 @@
 
 A self-hosted web UI for HAProxy, in one container. Point a domain at a service, get a certificate, and never open `haproxy.cfg`.
 
-> **Status: early development.** Hosts and backends work over HTTP through the API. There is no UI or HTTPS yet.
+> **Status: early development.** Hosts and backends work over HTTP. There is no HTTPS yet.
 
 ## Try it
 
@@ -10,18 +10,15 @@ A self-hosted web UI for HAProxy, in one container. Point a domain at a service,
 docker compose up --build
 ```
 
-This uses the host's network, so port 80 must be free. Until the UI exists, set it up with `curl`:
+This uses the host's network, so port 80 must be free.
 
-```sh
-docker compose logs hapm | grep 'setup token'
+1. Get the setup token: `docker compose logs hapm | grep 'setup token'`
+2. Open <http://127.0.0.1:81> and create the first user. For a remote server, set `HAPM_ADMIN_ADDR` in `compose.yml` first, or use an SSH tunnel.
+3. Add a host for `demo.localhost` with the server `127.0.0.1:8080`, then open <http://demo.localhost>.
 
-api() { curl -sS -b cookies -c cookies "http://127.0.0.1:81/api/v1$1" -d "$2"; }
-api /setup '{"token": "<setup token>", "username": "admin", "password": "<10 or more characters>"}'
-api /backends '{"name": "Demo", "balance": "leastconn", "servers": [{"address": "127.0.0.1", "port": 8080}]}'
-api /hosts '{"domains": ["demo.localhost"], "backend_id": 1}'
-```
+![Hosts in HAPM, with the live state of each server](docs/images/hosts.png)
 
-Then open <http://demo.localhost>. The API is described in [openapi.yaml](internal/api/openapi.yaml). Delete `cookies` afterwards, because it holds your session.
+Everything the UI does goes through an [API](internal/api/openapi.yaml). If you forget the password, `docker compose exec hapm hapm reset-password` prints a new one.
 
 ## Why
 

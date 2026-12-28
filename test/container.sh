@@ -101,6 +101,19 @@ api GET /me >/dev/null
 api GET /hosts | grep -q demo.localhost || fail "the host is gone"
 echo "ok: hosts, users and sessions survive a new container"
 
+# --- DNS that never answers ---
+
+docker rm -f "$id" >/dev/null
+docker run -d --name "$id" --network "$id" --dns 192.0.2.1 -v "$id:/data" \
+    -p 127.0.0.1::80 -p 127.0.0.1::81 "$image" >/dev/null
+ports
+wait_for x "$admin" 200 healthz
+begin=$(date +%s)
+api POST /backends '{"name": "Missing", "servers": [{"address": "missing1", "port": 80}, {"address": "missing2", "port": 80}, {"address": "missing3", "port": 80}]}' >/dev/null
+took=$(($(date +%s) - begin))
+[ "$took" -le 5 ] || fail "a change took $took seconds with three unknown names"
+echo "ok: names that do not resolve do not hold up a change"
+
 # --- Host networking: needs port 80 on this machine ---
 
 docker rm -f "$id" >/dev/null

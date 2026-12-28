@@ -1,5 +1,5 @@
-// Package api serves the JSON API that the admin UI uses. openapi.yaml
-// describes it.
+// Package api serves the admin UI and the JSON API that it uses. openapi.yaml
+// describes the API.
 package api
 
 import (
@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"slices"
@@ -34,6 +35,7 @@ type Server struct {
 	Pipeline *apply.Pipeline
 	// SetupToken proves that whoever creates the first user can read the log.
 	SetupToken string
+	UI         fs.FS
 
 	logins limiter
 }
@@ -66,6 +68,7 @@ func (s *Server) routes() []route {
 		{"POST /login", s.login, true},
 		{"POST /logout", s.logout, false},
 		{"GET /me", s.me, false},
+		{"PUT /password", s.changePassword, false},
 		{"GET /backends", s.listBackends, false},
 		{"POST /backends", s.createBackend, false},
 		{"PUT /backends/{id}", s.updateBackend, false},
@@ -94,9 +97,25 @@ func (s *Server) Handler() http.Handler {
 		method, path, _ := strings.Cut(rt.pattern, " ")
 		mux.Handle(method+" /api/v1"+path, s.wrap(rt))
 	}
+	mux.Handle("GET /", s.ui())
 	// Together with the SameSite cookie, this stops other sites from sending
 	// requests through the browser of a logged-in user.
 	return http.NewCrossOriginProtection().Handler(mux)
+}
+
+func (s *Server) ui() http.Handler {
+	files := http.FileServerFS(s.UI)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		// The names of files in assets/ change with their content.
+		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		files.ServeHTTP(w, r)
+	})
 }
 
 type userKey struct{}
@@ -214,9 +233,8 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) (any, error) {
 	if c.Username == "" || len(c.Username) > 100 {
 		return nil, fail(http.StatusUnprocessableEntity, "the user name must have 1 to 100 characters")
 	}
-	// bcrypt cannot use more than 72 bytes.
-	if len(c.Password) < 10 || len(c.Password) > 72 {
-		return nil, fail(http.StatusUnprocessableEntity, "the password must have 10 to 72 characters")
+	if err := checkPassword(c.Password); err != nil {
+		return nil, err
 	}
 	if err := s.Store.CreateFirstUser(r.Context(), c.Username, c.Password); errors.Is(err, store.ErrSetupDone) {
 		return nil, fail(http.StatusConflict, "%v", err)
@@ -224,6 +242,43 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	return s.startSession(w, r, c)
+}
+
+// bcrypt cannot use more than 72 bytes.
+func checkPassword(password string) error {
+	if len(password) < 10 || len(password) > 72 {
+		return fail(http.StatusUnprocessableEntity, "the password must have 10 to 72 characters")
+	}
+	return nil
+}
+
+func (s *Server) changePassword(_ http.ResponseWriter, r *http.Request) (any, error) {
+	var p struct {
+		Current string `json:"current"`
+		New     string `json:"new"`
+	}
+	if err := decode(r, &p); err != nil {
+		return nil, err
+	}
+	if err := checkPassword(p.New); err != nil {
+		return nil, err
+	}
+	cookie, err := r.Cookie(cookieName)
+	if err != nil {
+		return nil, err
+	}
+	// Someone with a stolen session must not be able to guess the password.
+	client := clientAddress(r)
+	if !s.logins.start(client) {
+		return nil, fail(http.StatusTooManyRequests, "too many wrong passwords; try again in a minute")
+	}
+	err = s.Store.ChangePassword(r.Context(), username(r), p.Current, p.New, cookie.Value)
+	if errors.Is(err, store.ErrBadLogin) {
+		return nil, fail(http.StatusForbidden, "the current password is wrong")
+	} else if err == nil {
+		s.logins.reset(client)
+	}
+	return nil, err
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -274,8 +329,8 @@ func (s *Server) me(_ http.ResponseWriter, r *http.Request) (any, error) {
 
 // --- Backends ---------------------------------------------------------------
 
-func (s *Server) change(r *http.Request, action string, edit func(*config.State) error) error {
-	return s.Store.Change(r.Context(), username(r), action, edit, s.Pipeline.Apply)
+func (s *Server) change(r *http.Request, edit func(*config.State) (action string, err error)) error {
+	return s.Store.Change(r.Context(), username(r), edit, s.Pipeline.Apply)
 }
 
 func (s *Server) listBackends(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -288,12 +343,11 @@ func (s *Server) createBackend(_ http.ResponseWriter, r *http.Request) (any, err
 	if err := decode(r, &b); err != nil {
 		return nil, err
 	}
-	b.ID = 0
 	var state *config.State
-	err := s.change(r, fmt.Sprintf("Create backend %q", b.Name), func(st *config.State) error {
+	err := s.change(r, func(st *config.State) (string, error) {
 		state = st
-		st.Backends = append(st.Backends, b)
-		return nil
+		st.AddBackend(b)
+		return fmt.Sprintf("Create backend %q", b.Name), nil
 	})
 	if err != nil {
 		return nil, err
@@ -312,14 +366,14 @@ func (s *Server) updateBackend(_ http.ResponseWriter, r *http.Request) (any, err
 	}
 	b.ID = id
 	var saved *config.Backend
-	err = s.change(r, fmt.Sprintf("Update backend %q", b.Name), func(st *config.State) error {
+	err = s.change(r, func(st *config.State) (string, error) {
 		i, err := findBackend(st, id)
 		if err != nil {
-			return err
+			return "", err
 		}
 		st.Backends[i] = b
 		saved = &st.Backends[i]
-		return nil
+		return fmt.Sprintf("Update backend %q", b.Name), nil
 	})
 	return saved, err
 }
@@ -329,11 +383,12 @@ func (s *Server) deleteBackend(_ http.ResponseWriter, r *http.Request) (any, err
 	if err != nil {
 		return nil, err
 	}
-	return nil, s.change(r, fmt.Sprintf("Delete backend %d", id), func(st *config.State) error {
+	return nil, s.change(r, func(st *config.State) (string, error) {
 		i, err := findBackend(st, id)
 		if err != nil {
-			return err
+			return "", err
 		}
+		name := st.Backends[i].Name
 		var users []string
 		for _, h := range st.Hosts {
 			if h.BackendID == id {
@@ -341,10 +396,10 @@ func (s *Server) deleteBackend(_ http.ResponseWriter, r *http.Request) (any, err
 			}
 		}
 		if len(users) > 0 {
-			return fail(http.StatusConflict, "backend %q is still used by %s", st.Backends[i].Name, strings.Join(users, ", "))
+			return "", fail(http.StatusConflict, "backend %q is still used by %s", name, strings.Join(users, ", "))
 		}
 		st.Backends = slices.Delete(st.Backends, i, i+1)
-		return nil
+		return fmt.Sprintf("Delete backend %q", name), nil
 	})
 }
 
@@ -363,17 +418,42 @@ func (s *Server) listHosts(_ http.ResponseWriter, r *http.Request) (any, error) 
 	return state.Hosts, err
 }
 
-func (s *Server) createHost(_ http.ResponseWriter, r *http.Request) (any, error) {
-	h := config.ProxyHost{Enabled: true}
+// hostRequest is a host with either the ID of its backend or a new backend. The
+// second form saves both in one change, or neither.
+type hostRequest struct {
+	config.ProxyHost
+	Backend *config.Backend `json:"backend"`
+}
+
+func decodeHost(r *http.Request) (hostRequest, error) {
+	h := hostRequest{ProxyHost: config.ProxyHost{Enabled: true}}
 	if err := decode(r, &h); err != nil {
+		return h, err
+	}
+	if (h.Backend == nil) == (h.BackendID == 0) {
+		return h, fail(http.StatusUnprocessableEntity, "a host needs either backend_id or a new backend")
+	}
+	return h, nil
+}
+
+// link adds the new backend, if there is one, and returns the host with its ID.
+func (h hostRequest) link(st *config.State) config.ProxyHost {
+	if h.Backend != nil {
+		h.BackendID = st.AddBackend(*h.Backend)
+	}
+	return h.ProxyHost
+}
+
+func (s *Server) createHost(_ http.ResponseWriter, r *http.Request) (any, error) {
+	h, err := decodeHost(r)
+	if err != nil {
 		return nil, err
 	}
-	h.ID = 0
 	var state *config.State
-	err := s.change(r, "Create host "+strings.Join(h.Domains, ", "), func(st *config.State) error {
+	err = s.change(r, func(st *config.State) (string, error) {
 		state = st
-		st.Hosts = append(st.Hosts, h)
-		return nil
+		st.AddHost(h.link(st))
+		return "Create host " + strings.Join(h.Domains, ", "), nil
 	})
 	if err != nil {
 		return nil, err
@@ -386,20 +466,24 @@ func (s *Server) updateHost(_ http.ResponseWriter, r *http.Request) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	h := config.ProxyHost{Enabled: true}
-	if err := decode(r, &h); err != nil {
+	h, err := decodeHost(r)
+	if err != nil {
 		return nil, err
 	}
 	h.ID = id
 	var saved *config.ProxyHost
-	err = s.change(r, "Update host "+strings.Join(h.Domains, ", "), func(st *config.State) error {
+	err = s.change(r, func(st *config.State) (string, error) {
 		i, err := findHost(st, id)
 		if err != nil {
-			return err
+			return "", err
 		}
-		st.Hosts[i] = h
+		action := "Update host "
+		if h.Enabled != st.Hosts[i].Enabled {
+			action = map[bool]string{true: "Turn on host ", false: "Turn off host "}[h.Enabled]
+		}
+		st.Hosts[i] = h.link(st)
 		saved = &st.Hosts[i]
-		return nil
+		return action + strings.Join(h.Domains, ", "), nil
 	})
 	return saved, err
 }
@@ -409,13 +493,14 @@ func (s *Server) deleteHost(_ http.ResponseWriter, r *http.Request) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	return nil, s.change(r, fmt.Sprintf("Delete host %d", id), func(st *config.State) error {
+	return nil, s.change(r, func(st *config.State) (string, error) {
 		i, err := findHost(st, id)
 		if err != nil {
-			return err
+			return "", err
 		}
+		domains := st.Hosts[i].Domains
 		st.Hosts = slices.Delete(st.Hosts, i, i+1)
-		return nil
+		return "Delete host " + strings.Join(domains, ", "), nil
 	})
 }
 
@@ -478,8 +563,8 @@ func (s *Server) rollback(_ http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return nil, s.change(r, fmt.Sprintf("Roll back to change %d", id), func(st *config.State) error {
+	return nil, s.change(r, func(st *config.State) (string, error) {
 		*st = snapshot
-		return nil
+		return fmt.Sprintf("Roll back to change %d", id), nil
 	})
 }
