@@ -12,6 +12,9 @@
 | 6 | HAProxy 3.4 LTS | Proposed |
 | 7 | s6-overlay as the supervisor | Proposed |
 | 8 | MIT licence | Agreed |
+| 9 | Host networking first | Agreed |
+| 10 | Backends are separate from hosts | Proposed |
+| 11 | SQLite through a pure Go driver | Proposed |
 
 ### 2. The database owns the config
 
@@ -41,10 +44,21 @@ The proxy must survive an app crash or restart. If the app started HAProxy itsel
 
 The same licence as Nginx Proxy Manager, which is the model for this project. HAProxy itself is GPL and ships in the image as a separate program, so the image must include its licence and point to its source.
 
+### 9. Host networking first
+
+It fits a proxy best: any port can be opened without touching the container, and client addresses are real. The cost is that container names do not resolve, and that every port HAPM uses is a port on the host. Published ports stay supported and tested.
+
+### 10. Backends are separate from hosts
+
+Hosts link to a backend instead of each having its own servers. One set of servers can then serve several domains and, later, TCP services, and is changed in one place. Nginx Proxy Manager has a single form for both, so the UI should be able to create them together.
+
+### 11. SQLite through a pure Go driver
+
+`modernc.org/sqlite` needs no C compiler, so the binary stays static and builds for arm64 without extra tools. It is slower than the C version, which does not matter for a few writes a day.
+
 ## Open questions
 
 | Question | Recommendation | Needed by |
 |---|---|---|
-| Binding :80/:443 under host networking? | Both processes run as non-root. Docker allows low ports for them on its own networks, but host networking may need a capability. | M3 |
-| Host networking or published ports? | Support both. New TCP ports need a container change with published ports, and the UI must say so. | M3 |
+| IPv6 clients? | HAProxy listens on IPv4 only. Listen on both, but still start on hosts where IPv6 is off. | M2 |
 | Is the name free? | "hapm" is short, but check for clashes on Docker Hub and GitHub. | Before the first release |

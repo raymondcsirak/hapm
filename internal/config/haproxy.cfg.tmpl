@@ -40,11 +40,15 @@ frontend fe_http
 backend be_default
     mode http
     http-request return status 404 content-type text/plain string "Not found\n"
-{{range .Hosts}}
-backend be_host_{{.ID}}
+{{range .Backends}}
+backend {{backend .ID}}
     mode http
-    balance roundrobin
-{{- range $i, $u := .Upstreams}}
-    server s{{$i}} {{address $u}} check
+    balance {{.Balance}}
+{{- if or (eq .Balance "source") (eq .Balance "uri")}}
+    # Losing a server moves only the clients that used it.
+    hash-type consistent
+{{- end}}
+{{- range $i, $s := .Servers}}
+    server {{server $i}} {{address $s}} weight {{$s.Weight}} check
 {{- end}}
 {{end -}}

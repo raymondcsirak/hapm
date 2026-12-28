@@ -25,6 +25,11 @@ One caveat: a test with four busy clients saw 4 TLS connections closed early ove
 - A server rendered as `disabled` stays in maintenance after a reload, and `set server ... state ready` still brings it back.
 - A server rendered with `weight 0` receives no new balanced traffic after a reload.
 
+## Host networking
+
+- Docker lets non-root users open low ports on its own networks, but not on the host's. There, HAProxy without extra rights fails with `Permission denied` on port 80.
+- With the file capability `cap_net_bind_service=+ep` on the binary, it starts as non-root and keeps the right across reloads.
+
 ## Upstream names
 
 - By default, one upstream name that does not resolve stops HAProxy from starting. `init-addr libc,none` starts it with that server disabled.

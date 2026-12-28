@@ -6,9 +6,12 @@ image=$1
 upstream=${UPSTREAM_IMAGE:-traefik/whoami:v1.11}
 id=hapm-test-$$
 
+jar=$(mktemp)
+
 cleanup() {
     status=$?
-    [ $status -eq 0 ] || docker logs "$id" 2>&1 | tail -40
+    [ $status -eq 0 ] || docker logs "$id" 2>&1 | grep -v 'setup token' | tail -40
+    rm -f "$jar"
     docker rm -f "$id" "$id-demo" >/dev/null 2>&1 || true
     docker volume rm "$id" >/dev/null 2>&1 || true
     docker network rm "$id" >/dev/null 2>&1 || true
@@ -16,10 +19,12 @@ cleanup() {
 trap cleanup EXIT
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
-code() { curl -s --noproxy '*' -o /dev/null -m 5 -w '%{http_code}' -H "Host: $1" "http://127.0.0.1:$2/${3:-}" || true; }
+curl() { command curl -s --noproxy 127.0.0.1 "$@"; }
+code() { curl -o /dev/null -m 5 -w '%{http_code}' -H "Host: $1" "http://127.0.0.1:$2/${3:-}" || true; }
+published() { docker port "$1" "$2/tcp" | head -1 | sed 's/.*://'; }
 ports() {
-    http=$(docker port "$id" 80/tcp | head -1 | sed 's/.*://')
-    admin=$(docker port "$id" 81/tcp | head -1 | sed 's/.*://')
+    http=$(published "$id" 80)
+    admin=$(published "$id" 81)
 }
 wait_for() { # host port want [path]
     for _ in $(seq 60); do
@@ -28,29 +33,47 @@ wait_for() { # host port want [path]
     done
     fail "$1 on port $2 never returned $3"
 }
+api() { # method path [body]
+    curl --fail-with-body -m 30 -b "$jar" -c "$jar" -X "$1" ${3:+-d "$3"} "http://127.0.0.1:$admin/api/v1$2" ||
+        fail "$1 $2"
+}
+setup() {
+    token=$(docker logs "$id" 2>&1 | sed -n 's/.*setup token: //p' | tail -1)
+    api POST /setup "{\"token\": \"$token\", \"username\": \"ci\", \"password\": \"correct horse\"}" >/dev/null
+}
 in_hapm() { docker exec "$id" sh -c "PATH=/command:\$PATH; $1"; }
+not_root() {
+    for p in haproxy hapm; do
+        pids=$(docker exec "$id" pidof "$p") || fail "$p is not running"
+        for pid in $pids; do
+            uid=$(docker exec "$id" sed -n 's/^Uid:[[:space:]]*\([0-9]*\).*/\1/p' "/proc/$pid/status")
+            [ "$uid" != 0 ] || fail "$p runs as root"
+        done
+    done
+}
 
+# --- Docker network with published ports ---
+
+start() {
+    docker run -d --name "$id" --network "$id" -v "$id:/data" \
+        -p 127.0.0.1::80 -p 127.0.0.1::81 "$image" >/dev/null
+    ports
+}
 docker network create "$id" >/dev/null
-docker run -d --name "$id" --network "$id" -v "$id:/data" \
-    -p 127.0.0.1::80 -p 127.0.0.1::81 "$image" >/dev/null
-ports
-
+start
 wait_for unknown.test "$http" 404
 wait_for x "$admin" 200 healthz
+setup
+api POST /backends '{"name": "Demo", "servers": [{"address": "demo", "port": 80}]}' >/dev/null
+api POST /hosts '{"domains": ["demo.localhost"], "backend_id": 1}' >/dev/null
 wait_for demo.localhost "$http" 503
-echo "ok: starts on an empty volume, although the demo upstream does not exist"
+echo "ok: starts on an empty volume, and accepts an upstream that does not exist"
 
-docker run -d --name "$id-demo" --network "$id" --network-alias demo "$upstream" >/dev/null
+docker run -d --name "$id-demo" --network "$id" --network-alias demo -p 127.0.0.1::80 "$upstream" >/dev/null
 wait_for demo.localhost "$http" 200
 echo "ok: finds the upstream once it appears"
 
-for p in haproxy hapm; do
-    pids=$(docker exec "$id" pidof "$p") || fail "$p is not running"
-    for pid in $pids; do
-        uid=$(docker exec "$id" sed -n 's/^Uid:[[:space:]]*\([0-9]*\).*/\1/p' "/proc/$pid/status")
-        [ "$uid" != 0 ] || fail "$p runs as root"
-    done
-done
+not_root
 echo "ok: haproxy and hapm do not run as root"
 
 in_hapm 's6-rc -d change hapm'
@@ -69,7 +92,30 @@ done
 wait_for x "$admin" 200 healthz
 echo "ok: hapm restarts after a crash without dropping traffic"
 
-docker restart -t 20 "$id" >/dev/null
-ports
+# A new container on the same volume, as after an image update.
+docker rm -f "$id" >/dev/null
+start
 wait_for demo.localhost "$http" 200
-echo "ok: keeps its config across a restart"
+wait_for x "$admin" 200 healthz
+api GET /me >/dev/null
+api GET /hosts | grep -q demo.localhost || fail "the host is gone"
+echo "ok: hosts, users and sessions survive a new container"
+
+# --- Host networking: needs port 80 on this machine ---
+
+docker rm -f "$id" >/dev/null
+docker volume rm "$id" >/dev/null
+http=80
+admin=8181
+docker run -d --name "$id" --network host -e HAPM_ADMIN_ADDR=127.0.0.1:$admin -v "$id:/data" "$image" >/dev/null
+wait_for unknown.test "$http" 404
+wait_for x "$admin" 200 healthz
+setup
+api POST /backends "{\"name\": \"Demo\", \"servers\": [{\"address\": \"127.0.0.1\", \"port\": $(published "$id-demo" 80)}]}" >/dev/null
+api POST /hosts '{"domains": ["demo.localhost"], "backend_id": 1}' >/dev/null
+wait_for demo.localhost "$http" 200
+not_root
+other=$(hostname -I 2>/dev/null | cut -d' ' -f1)
+[ -z "$other" ] || [ "$(command curl -s --noproxy "$other" -o /dev/null -m 5 -w '%{http_code}' "http://$other:$admin/healthz" || true)" = 000 ] ||
+    fail "the admin port ignores HAPM_ADMIN_ADDR"
+echo "ok: works with host networking, without root"

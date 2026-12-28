@@ -1,0 +1,277 @@
+openapi: 3.1.0
+info:
+  title: HAPM
+  version: v1
+  description: >
+    Every write goes live before the request returns. If HAProxy does not accept
+    a change, nothing is saved and `error` says why.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+
+paths:
+  /setup:
+    get:
+      summary: Is first-run setup needed?
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [needed]
+                properties:
+                  needed: { type: boolean }
+    post:
+      summary: Create the first user and log in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, username, password]
+              properties:
+                token: { type: string, description: Printed to the container log }
+                username: { type: string, maxLength: 100 }
+                password: { type: string, minLength: 10, maxLength: 72 }
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /login:
+    post:
+      summary: Log in
+      description: Five attempts per minute and client address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+  /logout:
+    post:
+      summary: Log out
+      responses:
+        "204": { description: Logged out }
+        default: { $ref: "#/components/responses/Error" }
+  /me:
+    get:
+      summary: The current user
+      responses:
+        "200": { $ref: "#/components/responses/User" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /backends:
+    get:
+      summary: List backends
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Backend" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create a backend
+      requestBody: { $ref: "#/components/requestBodies/Backend" }
+      responses:
+        "200": { $ref: "#/components/responses/Backend" }
+        default: { $ref: "#/components/responses/Error" }
+  /backends/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      summary: Replace a backend
+      requestBody: { $ref: "#/components/requestBodies/Backend" }
+      responses:
+        "200": { $ref: "#/components/responses/Backend" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a backend that no host uses
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /hosts:
+    get:
+      summary: List proxy hosts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Host" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create a proxy host
+      requestBody: { $ref: "#/components/requestBodies/Host" }
+      responses:
+        "200": { $ref: "#/components/responses/Host" }
+        default: { $ref: "#/components/responses/Error" }
+  /hosts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      summary: Replace a proxy host
+      requestBody: { $ref: "#/components/requestBodies/Host" }
+      responses:
+        "200": { $ref: "#/components/responses/Host" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete a proxy host
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Error" }
+
+  /status:
+    get:
+      summary: Live state of every server
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BackendStatus" }
+        default: { $ref: "#/components/responses/Error" }
+  /applies:
+    get:
+      summary: The last 100 changes, newest first
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Apply" }
+        default: { $ref: "#/components/responses/Error" }
+  /applies/{id}/rollback:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      summary: Go back to the state right after this change
+      responses:
+        "204": { description: Rolled back }
+        default: { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: hapm_session }
+  parameters:
+    ID: { name: id, in: path, required: true, schema: { type: integer } }
+  requestBodies:
+    Backend:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Backend" }
+    Host:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Host" }
+  responses:
+    Error:
+      description: The request failed
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+    User:
+      description: OK
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [username]
+            properties:
+              username: { type: string }
+    Backend:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Backend" }
+    Host:
+      description: OK
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Host" }
+  schemas:
+    Backend:
+      type: object
+      required: [name, servers]
+      properties:
+        id: { type: integer, readOnly: true }
+        name: { type: string, maxLength: 100 }
+        balance:
+          type: string
+          enum: [roundrobin, leastconn, random, source, uri]
+          default: roundrobin
+        servers:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Server" }
+    Server:
+      type: object
+      required: [address, port]
+      properties:
+        address: { type: string, description: Hostname or IP address }
+        port: { type: integer, minimum: 1, maximum: 65535 }
+        weight: { type: integer, minimum: 1, maximum: 256, default: 1 }
+    Host:
+      type: object
+      required: [domains, backend_id]
+      properties:
+        id: { type: integer, readOnly: true }
+        enabled: { type: boolean, default: true }
+        domains:
+          type: array
+          minItems: 1
+          items: { type: string, examples: [app.example.com, "*.example.com"] }
+        backend_id: { type: integer }
+    BackendStatus:
+      type: object
+      required: [backend_id, servers]
+      properties:
+        backend_id: { type: integer }
+        servers:
+          type: array
+          description: In the order of the backend's servers
+          items:
+            type: object
+            required: [address, port, status, check]
+            properties:
+              address: { type: string }
+              port: { type: integer }
+              status: { type: string, enum: [up, down, unresolved, maintenance, unknown] }
+              check: { type: string, description: "HAProxy's result of the last health check, such as L4OK or L4CON" }
+    Apply:
+      type: object
+      required: [id, time, username, action, error]
+      properties:
+        id: { type: integer }
+        time: { type: string, format: date-time }
+        username: { type: string }
+        action: { type: string }
+        error: { type: string, description: Empty if the change went live }

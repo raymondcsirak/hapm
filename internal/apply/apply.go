@@ -27,6 +27,7 @@ type Pipeline struct {
 	Dir          string
 	HAProxy      string // path of the haproxy binary
 	MasterSocket string
+	StatsSocket  string
 
 	mu     sync.Mutex
 	loaded bool // HAProxy is known to run the current generation

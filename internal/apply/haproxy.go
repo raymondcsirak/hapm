@@ -2,6 +2,7 @@ package apply
 
 import (
 	"context"
+	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
@@ -38,19 +39,77 @@ func preflight(ports []int) error {
 // reload asks the HAProxy master to load the current config. The master answers
 // once the new worker is running or has failed.
 func (p *Pipeline) reload(ctx context.Context) error {
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "unix", p.MasterSocket)
-	if err != nil {
-		return fmt.Errorf("cannot reach the haproxy master: %w", err)
-	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(30 * time.Second))
-	if _, err := io.WriteString(conn, "reload\n"); err != nil {
-		return fmt.Errorf("cannot send the reload: %w", err)
-	}
-	out, err := io.ReadAll(conn)
-	if !strings.HasPrefix(string(out), "Success=1") {
+	out, err := command(ctx, p.MasterSocket, "reload")
+	if !strings.HasPrefix(out, "Success=1") {
 		return errors.Join(fmt.Errorf("haproxy failed to reload:\n%s", out), err)
 	}
 	return nil
+}
+
+// ServerStatus is the live state of one server.
+type ServerStatus struct {
+	Status string `json:"status"` // "up", "down", "unresolved" or "maintenance"
+	Check  string `json:"check"`  // HAProxy's result of the last health check, such as L4CON
+}
+
+// Status returns the live state of every server, by "backend/server" name.
+func (p *Pipeline) Status(ctx context.Context) (map[string]ServerStatus, error) {
+	out, err := command(ctx, p.StatsSocket, "show stat -1 4 -1")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(out, "# "))).ReadAll()
+	if err != nil {
+		return nil, fmt.Errorf("cannot read haproxy statistics: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, errors.New("haproxy returned no statistics")
+	}
+	column := map[string]int{}
+	for i, name := range rows[0] {
+		column[name] = i
+	}
+	for _, name := range []string{"pxname", "svname", "status", "check_status"} {
+		if _, ok := column[name]; !ok {
+			return nil, fmt.Errorf("haproxy statistics have no %s column", name)
+		}
+	}
+	servers := map[string]ServerStatus{}
+	for _, row := range rows[1:] {
+		servers[row[column["pxname"]]+"/"+row[column["svname"]]] = ServerStatus{
+			Status: simplify(row[column["status"]]),
+			Check:  strings.TrimPrefix(row[column["check_status"]], "* "), // "* " marks a running check
+		}
+	}
+	return servers, nil
+}
+
+// simplify drops details such as the "1/3" in "UP 1/3".
+func simplify(status string) string {
+	switch {
+	case strings.HasPrefix(status, "MAINT (resolution)"):
+		return "unresolved"
+	case strings.HasPrefix(status, "MAINT"):
+		return "maintenance"
+	case strings.HasPrefix(status, "UP"):
+		return "up"
+	default:
+		return "down"
+	}
+}
+
+// command sends one command to an HAProxy socket and returns the answer.
+func command(ctx context.Context, socket, line string) (string, error) {
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, "unix", socket)
+	if err != nil {
+		return "", fmt.Errorf("cannot reach haproxy: %w", err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(30 * time.Second))
+	if _, err := io.WriteString(conn, line+"\n"); err != nil {
+		return "", fmt.Errorf("cannot send %q to haproxy: %w", line, err)
+	}
+	out, err := io.ReadAll(conn)
+	return string(out), err
 }

@@ -1,13 +1,19 @@
-# Try it: docker compose up --build, then open http://demo.localhost
+# See README.md for the first steps.
 services:
   hapm:
     build: .
     restart: unless-stopped
-    ports:
-      - "80:80"
-      - "127.0.0.1:81:81" # admin; keep it off the internet
+    # Uses the host's ports directly: 80 for traffic and the admin port below.
+    network_mode: host
+    environment:
+      # Use the host's LAN address to reach it from other machines. Keep it off
+      # the internet.
+      HAPM_ADMIN_ADDR: 127.0.0.1:81
     volumes:
-      - ./data:/data
+      - ./data:/data # everything that must survive: database and HAProxy config
 
+  # Something to proxy to: add a backend with the server 127.0.0.1:8080.
   demo:
     image: traefik/whoami:v1.11
+    ports:
+      - "127.0.0.1:8080:80"

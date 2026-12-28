@@ -2,7 +2,7 @@
 
 A self-hosted web UI for HAProxy, in one container. Point a domain at a service, get a certificate, and never open `haproxy.cfg`.
 
-> **Status: early development.** The container runs HAProxy with one hard-coded demo host. There is no UI or HTTPS yet.
+> **Status: early development.** Hosts and backends work over HTTP through the API. There is no UI or HTTPS yet.
 
 ## Try it
 
@@ -10,7 +10,18 @@ A self-hosted web UI for HAProxy, in one container. Point a domain at a service,
 docker compose up --build
 ```
 
-Then open <http://demo.localhost>.
+This uses the host's network, so port 80 must be free. Until the UI exists, set it up with `curl`:
+
+```sh
+docker compose logs hapm | grep 'setup token'
+
+api() { curl -sS -b cookies -c cookies "http://127.0.0.1:81/api/v1$1" -d "$2"; }
+api /setup '{"token": "<setup token>", "username": "admin", "password": "<10 or more characters>"}'
+api /backends '{"name": "Demo", "balance": "leastconn", "servers": [{"address": "127.0.0.1", "port": 8080}]}'
+api /hosts '{"domains": ["demo.localhost"], "backend_id": 1}'
+```
+
+Then open <http://demo.localhost>. The API is described in [openapi.yaml](internal/api/openapi.yaml). Delete `cookies` afterwards, because it holds your session.
 
 ## Why
 
