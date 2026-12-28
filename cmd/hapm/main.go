@@ -78,7 +78,7 @@ func serve(ctx context.Context, p *apply.Pipeline) error {
 		return err
 	}
 	defer db.Close()
-	if err := waitForMaster(ctx); err != nil {
+	if err := waitForHAProxy(ctx, p); err != nil {
 		return err
 	}
 	state, err := db.State(ctx)
@@ -166,16 +166,17 @@ func resetPassword(ctx context.Context) error {
 	return nil
 }
 
-func waitForMaster(ctx context.Context) error {
-	for range 100 {
-		conn, err := net.Dial("unix", masterSocket)
-		if err == nil {
-			return conn.Close()
+// waitForHAProxy waits until a worker answers. The master takes commands before
+// that, but never answers a reload that arrives while it starts its first worker.
+func waitForHAProxy(ctx context.Context, p *apply.Pipeline) error {
+	for range 200 {
+		if _, err := p.Status(ctx); err == nil {
+			return nil
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(200 * time.Millisecond):
+		case <-time.After(100 * time.Millisecond):
 		}
 	}
 	return errors.New("haproxy did not start within 20 seconds")

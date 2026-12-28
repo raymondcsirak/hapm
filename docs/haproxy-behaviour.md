@@ -19,6 +19,8 @@ The reload result must be read from the master socket. The command returns only 
 
 One caveat: a test with four busy clients saw 4 TLS connections closed early over 16 reloads, against roughly 8,500 successful requests, in the abstract socket run only. The Unix and TCP runs had none. We use a Unix socket.
 
+A `reload` that arrives while the master starts its first worker is never answered. HAPM waits until a worker answers on its own socket.
+
 ## Runtime state
 
 - A server put into `maint` through the socket returns to normal after a reload.

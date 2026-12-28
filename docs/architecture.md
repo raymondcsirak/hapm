@@ -24,7 +24,7 @@ One image holds two long-running processes. Traffic never passes through the app
 
 ### Startup
 
-1. `hapm init` runs once. If `/data/haproxy/current` is missing, it renders the database state, or a seed config on an empty volume.
+1. `hapm init` runs once. If `/data/haproxy/current` is missing, it writes a seed config that answers everything with a 404.
 2. HAProxy starts from `current`. It does not wait for the app.
 3. The app starts, renders the database state and applies it if it differs from `current`.
 
