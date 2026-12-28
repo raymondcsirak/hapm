@@ -475,6 +475,18 @@ paths:
       responses:
         "204": { description: Accepted }
         default: { $ref: "#/components/responses/Error" }
+  /warnings:
+    get:
+      summary: Problems that need a change outside HAPM
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+        default: { $ref: "#/components/responses/Error" }
   /applies:
     get:
       summary: The last 100 changes, newest first

@@ -21,6 +21,20 @@ One caveat: a test with four busy clients saw 4 TLS connections closed early ove
 
 A `reload` that arrives while the master starts its first worker is never answered. HAPM waits until a worker answers on its own socket.
 
+The master answers some commands, such as `show proc`, only after the client has closed its sending side.
+
+**Old workers need a signal to stop.** The master sends `SIGUSR1` to them. If the system blocks signals inside the container, `reload` still says `Success=1`, but the old workers keep their ports and share new connections with the new one. This happened with Docker's AppArmor profile on Ubuntu 26.04, where a new access list applied to only part of the requests. Blocking `kill` with a seccomp profile has the same effect, and `test/container.sh` uses that. `Stopping: 0` in `@!<pid> show info` shows such a worker, and these commands end it without a signal:
+
+1. `@!<pid> shutdown frontend <name>` for each frontend stops it from taking connections. The process keeps the socket, though.
+2. `expert-mode on; @!<pid> debug dev exit 0` makes it exit. The master treats that like any old worker that is done.
+
+A new worker takes over the sockets of the current one. If the current one has died, the new worker opens its own, and the kernel then sends part of the visitors to the socket of an older worker, where nobody answers. HAPM ends the older workers at once in that case, even if they have open connections. The master also waits for them before it exits after a crash, so without that, HAProxy would not restart until their last connection is done.
+
+## Failed servers
+
+- `retries` is 3 with a wait of one second, by default always for the same server. Until a health check notices that a server is gone, its visitors wait 3 seconds and get a 503. `option redispatch 1` tries another server at once, with every load balancing type. Plain `option redispatch` does so only on the last try.
+- A health check over TLS sends no server name unless `check-sni` is set. Servers that need the name then look down.
+
 ## Runtime state
 
 - A server put into `maint` through the socket returns to normal after a reload.
@@ -63,7 +77,7 @@ A pasted snippet can close the current section and open its own, for example a `
 
 ## Headers
 
-`option forwardfor` adds a header and leaves an incoming `X-Forwarded-For` in place, so an upstream that reads the first value sees whatever the client sent. The reference config deletes it for untrusted clients.
+`option forwardfor` adds a header and leaves an incoming `X-Forwarded-For` in place, so an upstream that reads the first value sees whatever the client sent. The same goes for `X-Real-IP` and `Forwarded`. The reference config deletes it for untrusted clients.
 
 ## Built-in ACME
 

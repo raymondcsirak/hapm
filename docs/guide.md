@@ -54,7 +54,7 @@ A host connects one or more domains to a backend, which is a group of servers. P
 - `*.example.com` covers every direct subdomain. A host with the exact name wins.
 - Several hosts can use the same backend. Choose the existing one under **Send traffic to**.
 - WebSockets work without a setting.
-- The server gets the visitor's address in `X-Forwarded-For` and the protocol in `X-Forwarded-Proto`. Values that the visitor sent are removed.
+- The server gets the visitor's address in `X-Forwarded-For` and `X-Real-IP`, and the protocol in `X-Forwarded-Proto`. Values that the visitor sent are removed.
 
 A change is live when the dialog closes. If HAProxy does not accept it, nothing changes and the dialog says why.
 
@@ -199,5 +199,15 @@ Everything that must survive is in `/data`.
 | A redirect loop | The server redirects to HTTPS by itself. Make it trust `X-Forwarded-Proto`, or let HAPM connect to it with HTTPS |
 | "port … is not available" when saving | Another program has the port. `ss -ltnp` on the host shows which |
 | No certificate | **Certificates** has the answer of Let's Encrypt. Usually the domain does not point here yet, or port 80 is closed in the router |
+
+### "HAProxy did not stop its old processes"
+
+After a change, HAProxy starts a new process and tells the old one to stop. If that fails, and HAPM cannot stop it either, some visitors would still get the old configuration. Restart the container, and please report it with the log.
+
+### AppArmor
+
+Some systems do not let the processes in a container send signals to each other. This was seen with Docker's AppArmor profile on Ubuntu 26.04. HAPM works around it, so you do not have to change anything. Only `docker stop` can take 10 seconds.
+
+### Logs
 
 `docker compose logs hapm` has the log of HAPM and HAProxy. Your sites keep running if only the admin page is down.

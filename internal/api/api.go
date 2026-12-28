@@ -105,6 +105,7 @@ func (s *Server) routes() []route {
 		{"POST /dns-credentials", s.createDNSCredential, false},
 		{"PUT /dns-credentials/{id}", s.updateDNSCredential, false},
 		{"DELETE /dns-credentials/{id}", s.deleteDNSCredential, false},
+		{"GET /warnings", s.warnings, false},
 		{"GET /status", s.status, false},
 		{"GET /traffic", s.traffic, false},
 		{"GET /users", s.listUsers, false},
@@ -218,10 +219,11 @@ func sendError(w http.ResponseWriter, r *http.Request, err error) {
 	status := http.StatusInternalServerError
 	var he *httpError
 	var invalid *store.InvalidError
+	var rejected *apply.RejectedError
 	switch {
 	case errors.As(err, &he):
 		status = he.status
-	case errors.As(err, &invalid):
+	case errors.As(err, &invalid), errors.As(err, &rejected):
 		status = http.StatusUnprocessableEntity
 	case errors.Is(err, store.ErrNotFound):
 		status = http.StatusNotFound
@@ -649,6 +651,15 @@ func (s *Server) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 		}
 	}
 	return result, nil
+}
+
+// warnings are problems that the user has to solve outside HAPM.
+func (s *Server) warnings(_ http.ResponseWriter, _ *http.Request) (any, error) {
+	list := []string{}
+	if w := s.Pipeline.Warning(); w != "" {
+		list = append(list, w)
+	}
+	return list, nil
 }
 
 func (s *Server) applies(_ http.ResponseWriter, r *http.Request) (any, error) {

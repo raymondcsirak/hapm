@@ -80,6 +80,8 @@ Every config change takes this path, one at a time behind a mutex.
 
 Step 4 is there because `haproxy -c` does not notice a busy port, and a reload that fails on a busy port refuses all new connections for about two seconds. See [HAProxy behaviour](haproxy-behaviour.md). It also misses maps that point to missing backends. Validation refuses a host whose backend does not exist, and a test checks the rendered map. A small race remains if another process takes the port between steps 4 and 6.
 
+After the reload, HAPM checks that the old workers are stopping. If the system blocks the signal for that, HAPM closes their ports through the master socket, so that no visitor gets the old config, and ends each one when its last connection is done. If that fails too, the change stays saved and the UI shows a warning.
+
 If the app crashes between steps 6 and 7, HAProxy runs a config the database does not have. The startup comparison corrects that by reapplying the database state.
 
 **Rollback** restores a stored snapshot of the configuration into the database and sends it through the same pipeline. It does not point `current` at an old directory, because the database and HAProxy would then disagree. Certificates are not part of a snapshot, so going back never brings back an old key.

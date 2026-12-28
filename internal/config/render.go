@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
@@ -15,7 +16,7 @@ var source string
 
 var tmpl = template.Must(template.New("haproxy.cfg").Funcs(template.FuncMap{
 	"address": address, "backend": BackendName, "service": ServiceName, "server": ServerName,
-	"options": serverOptions, "tls": serverTLS, "cookie": serverCookie,
+	"options": serverOptions, "cookie": serverCookie,
 	"access": AccessName, "advanced": advancedLines,
 }).Parse(source))
 
@@ -179,17 +180,22 @@ func (s State) Backend(id int) *Backend {
 	return nil
 }
 
-// CheckHost returns the Host header for health checks of a backend: the first
-// domain that leads to it, since a server may refuse others.
+// CheckHost returns the Host header for health checks of a backend.
 func (s State) CheckHost(backendID int) string {
+	return cmp.Or(s.firstDomain(backendID), "localhost")
+}
+
+// firstDomain returns the first domain that leads to a backend now, or nothing.
+// Health checks use it, since a server may refuse others.
+func (s State) firstDomain(backendID int) string {
 	for _, h := range s.Hosts {
 		for _, d := range h.Domains {
-			if h.BackendID == backendID && !strings.HasPrefix(d, "*") {
+			if h.Enabled && h.BackendID == backendID && !strings.HasPrefix(d, "*") {
 				return d
 			}
 		}
 	}
-	return "localhost"
+	return ""
 }
 
 func serverOptions(s Server) string {
@@ -216,9 +222,9 @@ func address(s Server) string {
 	return fmt.Sprintf("%s:%d", s.Address, s.Port)
 }
 
-// serverTLS returns the options for HTTPS to a server. It is asked for, and has
+// TLSOptions returns the options for HTTPS to a server. It is asked for, and has
 // to prove, its own name. A server without a name gets the visitor's domain.
-func serverTLS(s Server) string {
+func (st State) TLSOptions(backendID int, s Server) string {
 	if !s.TLS {
 		return ""
 	}
@@ -227,7 +233,11 @@ func serverTLS(s Server) string {
 		options = " ssl verify none"
 	}
 	if _, err := netip.ParseAddr(s.Address); err == nil {
-		return options + " sni var(txn.domain)"
+		options += " sni var(txn.domain)"
+		if domain := st.firstDomain(backendID); domain != "" {
+			options += " check-sni " + domain
+		}
+		return options
 	}
 	return fmt.Sprintf("%s sni str(%s) check-sni %s", options, s.Address, s.Address)
 }
