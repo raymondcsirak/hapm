@@ -681,6 +681,7 @@ func TestHealthCheckNamesTheDomain(t *testing.T) {
 	srv.StartTLS()
 	defer srv.Close()
 	next := withHost(s, config.Server{Address: "127.0.0.1", Port: srv.Listener.Addr().(*net.TCPAddr).Port, Weight: 1, TLS: true, TLSSkipVerify: true})
+	next.Hosts = append([]config.ProxyHost{{ID: 2, Domains: []string{"disabled.test"}, BackendID: 1}}, next.Hosts...)
 	if err := p.Apply(t.Context(), next, saved); err != nil {
 		t.Fatal(err)
 	}

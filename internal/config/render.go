@@ -185,12 +185,12 @@ func (s State) CheckHost(backendID int) string {
 	return cmp.Or(s.firstDomain(backendID), "localhost")
 }
 
-// firstDomain returns the first domain that leads to a backend, or nothing.
+// firstDomain returns the first domain that leads to a backend now, or nothing.
 // Health checks use it, since a server may refuse others.
 func (s State) firstDomain(backendID int) string {
 	for _, h := range s.Hosts {
 		for _, d := range h.Domains {
-			if h.BackendID == backendID && !strings.HasPrefix(d, "*") {
+			if h.Enabled && h.BackendID == backendID && !strings.HasPrefix(d, "*") {
 				return d
 			}
 		}
