@@ -25,15 +25,30 @@ defaults
     timeout http-request 10s
     # A name that does not resolve must not stop HAProxy from starting.
     default-server init-addr libc,none resolvers system resolve-prefer ipv4
-{{if .TLSHosts}}
+{{if or .TLSHosts .Passthrough}}
 frontend fe_tls
     mode tcp
+    option tcplog
     bind :{{.HTTPSPort}}
 {{- if .IPv6}}
     bind :::{{.HTTPSPort}} v6only
 {{- end}}
+{{- if .Passthrough}}
+    tcp-request inspect-delay 5s
+    tcp-request content set-var(txn.sni) req.ssl_sni,lower if { req.ssl_hello_type 1 }
+    tcp-request content accept if { req.ssl_hello_type 1 }
+    # A domain goes before a wildcard, whether it is passed on or served here.
+    use_backend %[var(txn.sni),map(maps/passthrough.map)] if { var(txn.sni),map(maps/passthrough.map) -m found }
+{{- if .TLSHosts}}
+    use_backend be_tls_terminate if { var(txn.sni),map(maps/domains.map),map(maps/https.map) -m found }
+{{- end}}
+    use_backend %[var(txn.sni),regsub(^[^.]*,,),map(maps/passthrough-wildcards.map)] if { var(txn.sni),regsub(^[^.]*,,),map(maps/passthrough-wildcards.map) -m found }
+{{- end}}
+{{- if .TLSHosts}}
     default_backend be_tls_terminate
-
+{{- end}}
+{{end}}
+{{- if .TLSHosts}}
 # Hands the connection to fe_https. PROXY v2 keeps the client's address.
 backend be_tls_terminate
     mode tcp
@@ -74,18 +89,61 @@ backend be_acme
 backend be_default
     mode http
     http-request return status 404 content-type text/plain string "Not found\n"
-{{range .Backends}}
+{{range $b := .Backends}}
 backend {{backend .ID}}
     mode http
+{{- template "balance" .}}
+{{- if .Sticky}}
+    cookie HAPM_SERVER insert indirect nocache httponly
+    option redispatch
+{{- end}}
+{{- if .CheckPath}}
+    option httpchk
+    http-check send meth GET uri {{.CheckPath}} ver HTTP/1.1 hdr Host {{$.CheckHost .ID}}
+    http-check expect status 200-399
+{{- end}}
+{{- range $i, $s := .Servers}}
+    server {{server $i}} {{address $s}} {{options $s}}{{tls $s}}{{if $b.Sticky}} cookie {{cookie $s}}{{end}}{{if index $.Unresolved $s.Address}} init-addr none{{end}}
+{{- end}}
+{{end}}
+{{- range $t := .Services}}{{if .Enabled}}
+{{- if .Port}}
+frontend fe_tcp_{{.ID}}
+    mode tcp
+    option tcplog
+    bind :{{.Port}}
+{{- if $.IPv6}}
+    bind :::{{.Port}} v6only
+{{- end}}
+    default_backend {{service .ID}}
+{{end}}
+backend {{service .ID}}
+    mode tcp
+{{- with $.Backend .BackendID}}
+{{- template "balance" .}}
+{{- range $i, $s := .Servers}}
+    server {{server $i}} {{address $s}} {{options $s}}{{if $t.ProxyProtocol}} send-proxy-v2{{end}}{{if index $.Unresolved $s.Address}} init-addr none{{end}}
+{{- end}}
+{{- end}}
+{{end}}{{end}}
+# Only holds a table, from which HAPM reads the traffic of each host.
+backend st_hosts
+    stick-table type string len 32 size 10k store http_req_cnt,gpc0,bytes_in_cnt,bytes_out_cnt
+
+# HAPM passes these on at /metrics.
+frontend fe_metrics
+    mode http
+    bind unix@/run/hapm/metrics.sock mode 600
+    no log
+    http-request use-service prometheus-exporter
+
+{{- define "balance"}}
     balance {{.Balance}}
 {{- if or (eq .Balance "source") (eq .Balance "uri")}}
     # Losing a server moves only the clients that used it.
     hash-type consistent
 {{- end}}
-{{- range $i, $s := .Servers}}
-    server {{server $i}} {{address $s}} weight {{$s.Weight}} check{{tls $s}}{{if index $.Unresolved $s.Address}} init-addr none{{end}}
-{{- end}}
-{{end -}}
+{{- end -}}
 
 {{- /* Finds the host for a request. txn.host is its key in all other maps. */ -}}
 {{- define "host"}}
@@ -94,6 +152,9 @@ backend {{backend .ID}}
     http-request set-var(txn.domain) req.hdr(host),field(1,:),lower
     http-request set-var(txn.host) var(txn.domain),map(maps/domains.map)
     http-request set-var(txn.host) var(txn.domain),regsub(^[^.]*,,),map(maps/wildcards.map) if !{ var(txn.host) -m found }
+    http-request track-sc0 var(txn.host) table st_hosts if { var(txn.host) -m found }
+    # Unlike http_fail_cnt, this includes the errors of HAProxy itself.
+    http-after-response sc-inc-gpc0(0) if { status ge 500 }
 {{- end}}
 
 {{- define "route"}}

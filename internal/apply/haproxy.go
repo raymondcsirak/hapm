@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/netip"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -101,40 +103,116 @@ func (p *Pipeline) reload(ctx context.Context) error {
 
 // ServerStatus is the live state of one server.
 type ServerStatus struct {
-	Status string `json:"status"` // "up", "down", "unresolved" or "maintenance"
-	Check  string `json:"check"`  // HAProxy's result of the last health check, such as L4CON
+	Status   string `json:"status"`   // "up", "down", "unresolved", "drain" or "maintenance"
+	Check    string `json:"check"`    // HAProxy's result of the last health check, such as L4CON
+	Sessions int64  `json:"sessions"` // open now
 }
 
 // Status returns the live state of every server, by "backend/server" name.
 func (p *Pipeline) Status(ctx context.Context) (map[string]ServerStatus, error) {
-	out, err := command(ctx, p.StatsSocket, "show stat -1 4 -1")
+	rows, err := p.stats(ctx, "4")
 	if err != nil {
 		return nil, err
 	}
-	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(out, "# "))).ReadAll()
-	if err != nil {
-		return nil, fmt.Errorf("cannot read haproxy statistics: %w", err)
-	}
-	if len(rows) == 0 {
-		return nil, errors.New("haproxy returned no statistics")
-	}
-	column := map[string]int{}
-	for i, name := range rows[0] {
-		column[name] = i
-	}
-	for _, name := range []string{"pxname", "svname", "status", "check_status"} {
-		if _, ok := column[name]; !ok {
-			return nil, fmt.Errorf("haproxy statistics have no %s column", name)
-		}
-	}
 	servers := map[string]ServerStatus{}
-	for _, row := range rows[1:] {
-		servers[row[column["pxname"]]+"/"+row[column["svname"]]] = ServerStatus{
-			Status: simplify(row[column["status"]]),
-			Check:  strings.TrimPrefix(row[column["check_status"]], "* "), // "* " marks a running check
+	for _, row := range rows {
+		status := simplify(row["status"])
+		if status == "up" && row["weight"] == "0" {
+			status = "drain"
+		}
+		servers[row["pxname"]+"/"+row["svname"]] = ServerStatus{
+			Status:   status,
+			Check:    strings.TrimPrefix(row["check_status"], "* "), // "* " marks a running check
+			Sessions: number(row["scur"]),
 		}
 	}
 	return servers, nil
+}
+
+// stats returns HAProxy's statistics of one type: 1 for frontends, 2 for
+// backends, 4 for servers, or a sum of these.
+func (p *Pipeline) stats(ctx context.Context, types string) ([]map[string]string, error) {
+	out, err := command(ctx, p.StatsSocket, "show stat -1 "+types+" -1")
+	if err != nil {
+		return nil, err
+	}
+	lines, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(out, "# "))).ReadAll()
+	if err != nil {
+		return nil, fmt.Errorf("cannot read haproxy statistics: %w", err)
+	}
+	if len(lines) == 0 || !slices.Contains(lines[0], "pxname") {
+		return nil, errors.New("haproxy returned no statistics")
+	}
+	rows := []map[string]string{}
+	for _, line := range lines[1:] {
+		row := map[string]string{}
+		for i, value := range line {
+			row[lines[0][i]] = value
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
+// number reads a counter. HAProxy leaves those that do not apply empty.
+func number(s string) int64 {
+	n, _ := strconv.ParseInt(s, 10, 64)
+	return n
+}
+
+// Counters count since the last reload.
+type Counters struct {
+	Requests int64 // connections for a TCP service
+	Errors   int64 // answers with a 5xx status
+	Bytes    int64 // in both directions
+}
+
+// Total is the key for the traffic of all hosts together.
+const Total = "total"
+
+// Traffic returns the counters of every host and TCP service, by the name it
+// has in the config, and those of all hosts together. They start at zero in
+// every worker process.
+func (p *Pipeline) Traffic(ctx context.Context) (worker string, _ map[string]Counters, _ error) {
+	info, err := command(ctx, p.StatsSocket, "show info")
+	if err != nil {
+		return "", nil, err
+	}
+	for line := range strings.Lines(info) {
+		if pid, ok := strings.CutPrefix(line, "Pid: "); ok {
+			worker = strings.TrimSpace(pid)
+		}
+	}
+	rows, err := p.stats(ctx, "3")
+	if err != nil {
+		return "", nil, err
+	}
+	result := map[string]Counters{}
+	for _, row := range rows {
+		bytes := number(row["bin"]) + number(row["bout"])
+		switch name := row["pxname"]; {
+		case name == "fe_http" || name == "fe_https":
+			t := result[Total]
+			result[Total] = Counters{t.Requests + number(row["req_tot"]), t.Errors + number(row["hrsp_5xx"]), t.Bytes + bytes}
+		case strings.HasPrefix(name, "tcp_"):
+			result[name] = Counters{number(row["stot"]), number(row["econ"]), bytes}
+		}
+	}
+	out, err := command(ctx, p.StatsSocket, "show table st_hosts")
+	if err != nil {
+		return "", nil, err
+	}
+	for line := range strings.Lines(out) {
+		row := map[string]string{}
+		for field := range strings.FieldsSeq(line) {
+			name, value, _ := strings.Cut(field, "=")
+			row[name] = value
+		}
+		if key := row["key"]; key != "" {
+			result[key] = Counters{number(row["http_req_cnt"]), number(row["gpc0"]), number(row["bytes_in_cnt"]) + number(row["bytes_out_cnt"])}
+		}
+	}
+	return worker, result, nil
 }
 
 // simplify drops details such as the "1/3" in "UP 1/3".

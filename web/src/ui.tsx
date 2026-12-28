@@ -68,6 +68,17 @@ export function Check({ label, hint, checked, onChange }: { label: string; hint?
   );
 }
 
+/** A switch that saves at once. */
+export function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => Promise<unknown> }) {
+  const { busy, error, run } = useAction();
+  return (
+    <label className="toggle" title={error || undefined}>
+      <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={busy} onChange={() => void run(() => onChange(!checked))} />
+      {error ? <span role="alert">Failed: {error}</span> : checked ? "On" : "Off"}
+    </label>
+  );
+}
+
 /** A modal form. It closes itself once onSubmit succeeds. */
 export function Dialog({
   title,

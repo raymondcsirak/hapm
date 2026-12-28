@@ -27,6 +27,7 @@ import (
 	"github.com/raymondcsirak/hapm/internal/apply"
 	"github.com/raymondcsirak/hapm/internal/config"
 	"github.com/raymondcsirak/hapm/internal/store"
+	"github.com/raymondcsirak/hapm/internal/traffic"
 )
 
 // caller sends requests as one browser.
@@ -80,7 +81,7 @@ func newServer(t *testing.T, httpPort int, p *apply.Pipeline) *Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return &Server{Store: db, Pipeline: p, SetupToken: "secret", Certificates: new(wakes),
+	return &Server{Store: db, Pipeline: p, SetupToken: "secret", Certificates: new(wakes), Traffic: &traffic.Recorder{},
 		UI: fstest.MapFS{"index.html": {Data: []byte("the UI")}}}
 }
 
@@ -197,9 +198,15 @@ func visit(port int, host string) string {
 	return string(body)
 }
 
+// upstream answers every path but /missing.
 func upstream(t *testing.T, body string) int {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, body) }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/missing" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		fmt.Fprint(w, body)
+	}))
 	t.Cleanup(srv.Close)
 	return srv.Listener.Addr().(*net.TCPAddr).Port
 }
@@ -386,6 +393,67 @@ func TestCertificates(t *testing.T) {
 		t.Errorf("a secret is in the API: %s", everything)
 	}
 	c.do(204, "DELETE", "/dns-credentials/1", "")
+}
+
+func TestServicesAndMetrics(t *testing.T) {
+	p, port := startHAProxy(t)
+	s := newServer(t, port, p)
+	c := newCaller(t, s)
+	c.do(200, "POST", "/setup", setupBody)
+	body := func(rest string) string {
+		return fmt.Sprintf(`{"name": "Web", "port": %d, %s}`, port+2, rest)
+	}
+	backend := fmt.Sprintf(`"backend": {"name": "App \"1\"", "servers": [{"address": "127.0.0.1", "port": %d}]}`, upstream(t, "app"))
+	c.do(422, "POST", "/services", `{"name": "Web", `+backend+`}`)
+	c.do(422, "POST", "/services", body(`"backend_id": 5`))
+	got := c.do(200, "POST", "/services", body(backend))
+	if !strings.Contains(got, `"id":1,"enabled":true`) || !strings.Contains(got, `"domains":[]`) {
+		t.Errorf("created %s", got)
+	}
+	if got := visit(port+2, "any"); got != "app" {
+		t.Errorf("got %s", got)
+	}
+	if got := c.do(409, "DELETE", "/backends/1", ""); !strings.Contains(got, "Web") {
+		t.Errorf("the error does not say who uses the backend: %s", got)
+	}
+	// The HTTP check of the backend fails, but the service only needs the port.
+	c.do(200, "PUT", "/backends/1", strings.Replace(strings.TrimPrefix(backend, `"backend": `), `"servers"`, `"check_path": "/missing", "servers"`, 1))
+	for i := 0; ; i++ {
+		got = c.do(200, "GET", "/status", "")
+		own, service, _ := strings.Cut(got, `"service_id":1`)
+		if strings.Contains(own, `"status":"down"`) && strings.Contains(service, `"status":"up"`) {
+			break
+		} else if i == 100 {
+			t.Fatalf("status: %s", got)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	c.do(404, "PUT", "/services/2", body(`"backend_id": 1`))
+	c.do(200, "PUT", "/services/1", body(`"backend_id": 1, "enabled": false`))
+	if got := visit(port+2, "any"); !strings.Contains(got, "refused") {
+		t.Errorf("a service that is off answered %s", got)
+	}
+	c.do(204, "DELETE", "/services/1", "")
+	c.do(204, "POST", "/applies/1/rollback", "")
+	if got := visit(port+2, "any"); got != "app" {
+		t.Errorf("after rolling back: %s", got)
+	}
+	if got := c.do(200, "GET", "/traffic", ""); !strings.Contains(got, `"services":[{"id":1,"requests":[]`) {
+		t.Errorf("traffic: %s", got)
+	}
+
+	root := strings.TrimSuffix(c.url, "/api/v1")
+	c.url = root
+	c.do(404, "GET", "/metrics", "")
+	s.MetricsToken = "scrape"
+	c.do(401, "GET", "/metrics", "")
+	c.do(401, "GET", "/metrics", "", "Authorization", "Bearer wrong")
+	got = c.do(200, "GET", "/metrics", "", "Authorization", "Bearer scrape")
+	for _, want := range []string{`haproxy_backend_status{proxy="tcp_1"`, `hapm_proxy_info{proxy="be_1",name="App \"1\""} 1`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("metrics have no %s", want)
+		}
+	}
 }
 
 func selfSigned(t *testing.T, name string, domains ...string) (chain, key string) {

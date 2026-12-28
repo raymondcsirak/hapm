@@ -13,6 +13,9 @@ export type Certificate = Schemas["Certificate"];
 export type DNSAccount = Schemas["DNSCredential"];
 export type DNSProvider = Schemas["DNSProvider"];
 type Body<P extends keyof paths> = paths[P] extends { post: { requestBody: { content: { "application/json": infer B } } } } ? B : never;
+export type Service = Schemas["Service"];
+export type Series = Schemas["Series"];
+export type TrafficData = Awaited<ReturnType<typeof api.traffic>>;
 export type Apply = Schemas["Apply"];
 
 export class ApiError extends Error {
@@ -65,6 +68,13 @@ export const api = {
       : unwrap(client.POST("/backends", { body: backend })),
   deleteBackend: (backendId: number) => unwrap(client.DELETE("/backends/{id}", id(backendId))),
 
+  services: () => unwrap(client.GET("/services")),
+  saveService: (body: Body<"/services">, serviceId?: number) =>
+    serviceId
+      ? unwrap(client.PUT("/services/{id}", { ...id(serviceId), body }))
+      : unwrap(client.POST("/services", { body })),
+  deleteService: (serviceId: number) => unwrap(client.DELETE("/services/{id}", id(serviceId))),
+
   certificates: () => unwrap(client.GET("/certificates")),
   requestCertificate: (body: Body<"/certificates">) => unwrap(client.POST("/certificates", { body })),
   uploadCertificate: (body: Body<"/certificates/upload">, certificateId?: number) =>
@@ -83,6 +93,7 @@ export const api = {
   deleteDNSAccount: (accountId: number) => unwrap(client.DELETE("/dns-credentials/{id}", id(accountId))),
 
   status: () => unwrap(client.GET("/status")),
+  traffic: () => unwrap(client.GET("/traffic")),
   applies: () => unwrap(client.GET("/applies")),
   rollback: (applyId: number) => unwrap(client.POST("/applies/{id}/rollback", id(applyId))),
 };

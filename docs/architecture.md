@@ -84,22 +84,34 @@ If the app crashes between steps 6 and 7, HAProxy runs a config the database doe
 
 **Rollback** restores a stored snapshot of the configuration into the database and sends it through the same pipeline. It does not point `current` at an old directory, because the database and HAProxy would then disagree. Certificates are not part of a snapshot, so going back never brings back an old key.
 
-### Changes that skip the reload
-
-| Change | Runtime action | Also persisted as |
-|---|---|---|
-| Maintenance | `set server <b>/<s> state maint` | `disabled` on the server line |
-| Drain | `set server <b>/<s> state drain` | `weight 0` |
-
-Runtime changes are lost on reload, so the database and the current generation must be updated as well.
+Drain and maintenance take the same path. HAProxy could change them through its socket, but would forget them on the next reload.
 
 ## Traffic routing
 
-HAPM opens `:443` once a host has a certificate. It is one TCP frontend. From M3, it reads the SNI, then either passes the raw connection to a passthrough backend or hands it to the TLS frontend over a Unix socket with PROXY protocol v2. That lets passthrough and terminated hosts share a port while keeping the client's address. The [reference config](reference/haproxy.cfg) shows it in full.
+HAPM opens `:443` once a host has a certificate or a TCP service has domains. It is one TCP frontend. If a TCP service has domains, it reads the SNI, then either passes the raw connection to a passthrough backend or hands it to the TLS frontend over a Unix socket with PROXY protocol v2. That lets passthrough and terminated hosts share a port while keeping the client's address. The [reference config](reference/haproxy.cfg) shows it in full.
+
+An exact domain goes before a wildcard, whether it is passed on or served.
 
 Lookup order for HTTP is exact domain, then a one-level wildcard, then the default 404.
 
 A client that asks `:443` for a name without a certificate gets a TLS error, not someone else's certificate. A host that has a certificate which also covers other hosts does not turn HTTPS on for those.
+
+## TCP services
+
+A TCP service links a port, or domains on `:443`, to a backend. HAProxy renders a second backend for it in TCP mode, `tcp_<id>`, because the one for hosts looks inside HTTP. Of the backend's settings, a service uses the servers, their weights and states, and the load balancing. It ignores HTTPS to servers, sticky cookies and the health check path, because it passes bytes on as they are.
+
+## Traffic and metrics
+
+HAPM reads HAProxy's counters every 10 seconds and keeps the last hour in memory. Hosts that share a backend also share its counters, so each request is also counted in a small table by host (`st_hosts`).
+
+`/metrics` on the admin port has HAProxy's own metrics for Prometheus, plus `hapm_proxy_info`, which gives `be_1` its name, and `hapm_certificate_expiry_timestamp_seconds`. It is off until you set `HAPM_METRICS_TOKEN`:
+
+```yaml
+scrape_configs:
+  - job_name: hapm
+    authorization: { credentials: the-token }
+    static_configs: [{ targets: ["192.168.1.2:81"] }]
+```
 
 ## Certificates
 
@@ -125,9 +137,9 @@ On a Docker network, servers can be container names. HAProxy starts even if a na
 |---|---|
 | `proxy_hosts` | enabled, backend, certificate (optional), force_https, hsts, access list, advanced |
 | `domains` | name (unique across all hosts), host |
-| `backends` | name, balance, health check, sticky |
-| `servers` | backend, position, address, port, weight, tls, tls_verify, admin_state |
-| `tcp_services` | backend, mode (`port` or `sni`), listen_port, proxy_protocol |
+| `backends` | name, balance, check_path, sticky |
+| `servers` | backend, position, address, port, weight, tls, tls_skip_verify, state |
+| `services` | name, enabled, backend, port or domains, proxy_protocol |
 | `redirects` | target, status code, keep_path |
 | `certificates` | source (`acme` or `custom`), domains, challenge, dns_credential, encrypted chain and key, expires_at, error, next_attempt |
 | `acme_accounts` | authority, encrypted key |
@@ -139,7 +151,7 @@ On a Docker network, servers can be container names. HAProxy starts even if a na
 
 [schema.sql](../internal/store/schema.sql) and the numbered files after it have the part that exists. The other fields and tables arrive with their milestones.
 
-**Hosts and backends are separate.** A host is a frontend: it links domains to one backend. Several hosts, and later TCP services, can link to the same backend, and a backend in use cannot be deleted. A host can also be saved with a new backend in one change, so the simple case stays one form.
+**Hosts and backends are separate.** A host is a frontend: it links domains to one backend. Several hosts and TCP services can link to the same backend, and a backend in use cannot be deleted. A host can also be saved with a new backend in one change, so the simple case stays one form.
 
 **A host without a certificate is plain HTTP.** The certificate is a choice per host.
 

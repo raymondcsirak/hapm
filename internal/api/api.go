@@ -19,6 +19,7 @@ import (
 	"github.com/raymondcsirak/hapm/internal/apply"
 	"github.com/raymondcsirak/hapm/internal/config"
 	"github.com/raymondcsirak/hapm/internal/store"
+	"github.com/raymondcsirak/hapm/internal/traffic"
 )
 
 //go:embed openapi.yaml
@@ -38,6 +39,10 @@ type Server struct {
 	UI         fs.FS
 	// Certificates looks for work after a change.
 	Certificates interface{ Wake() }
+
+	Traffic *traffic.Recorder
+	// MetricsToken opens /metrics. Empty turns it off.
+	MetricsToken string
 
 	logins limiter
 }
@@ -79,6 +84,10 @@ func (s *Server) routes() []route {
 		{"POST /hosts", s.createHost, false},
 		{"PUT /hosts/{id}", s.updateHost, false},
 		{"DELETE /hosts/{id}", s.deleteHost, false},
+		{"GET /services", s.listServices, false},
+		{"POST /services", s.createService, false},
+		{"PUT /services/{id}", s.updateService, false},
+		{"DELETE /services/{id}", s.deleteService, false},
 		{"GET /certificates", s.listCertificates, false},
 		{"POST /certificates", s.createCertificate, false},
 		{"POST /certificates/upload", s.uploadCertificate, false},
@@ -91,6 +100,7 @@ func (s *Server) routes() []route {
 		{"PUT /dns-credentials/{id}", s.updateDNSCredential, false},
 		{"DELETE /dns-credentials/{id}", s.deleteDNSCredential, false},
 		{"GET /status", s.status, false},
+		{"GET /traffic", s.traffic, false},
 		{"GET /applies", s.applies, false},
 		{"POST /applies/{id}/rollback", s.rollback, false},
 	}
@@ -102,6 +112,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintln(w, "ok")
 	})
+	mux.HandleFunc("GET /metrics", s.metrics)
 	mux.HandleFunc("GET /api/v1/openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml")
 		w.Write(spec)
@@ -413,6 +424,11 @@ func (s *Server) deleteBackend(_ http.ResponseWriter, r *http.Request) (any, err
 				users = append(users, h.Domains...)
 			}
 		}
+		for _, t := range st.Services {
+			if t.BackendID == id {
+				users = append(users, t.Name)
+			}
+		}
 		if len(users) > 0 {
 			return "", fail(http.StatusConflict, "backend %q is still used by %s", name, strings.Join(users, ", "))
 		}
@@ -548,7 +564,8 @@ func findHost(st *config.State, id int) (int, error) {
 
 type backendStatus struct {
 	BackendID int            `json:"backend_id"`
-	Servers   []serverStatus `json:"servers"` // in the order of the backend's servers
+	ServiceID int            `json:"service_id,omitempty"` // a TCP service checks the servers by itself
+	Servers   []serverStatus `json:"servers"`              // in the order of the backend's servers
 }
 
 type serverStatus struct {
@@ -574,9 +591,28 @@ func (s *Server) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 			if !ok {
 				st.Status = "unknown" // a change is being applied
 			}
+			for _, t := range state.Services {
+				if t.BackendID == b.ID {
+					st.Sessions += live[config.ServiceName(t.ID)+"/"+config.ServerName(i)].Sessions
+				}
+			}
 			bs.Servers = append(bs.Servers, serverStatus{srv.Address, srv.Port, st})
 		}
 		result = append(result, bs)
+		for _, t := range state.Services {
+			if t.BackendID != b.ID || !t.Enabled {
+				continue
+			}
+			ts := backendStatus{BackendID: b.ID, ServiceID: t.ID}
+			for i, srv := range b.Servers {
+				st, ok := live[config.ServiceName(t.ID)+"/"+config.ServerName(i)]
+				if !ok {
+					st.Status = "unknown"
+				}
+				ts.Servers = append(ts.Servers, serverStatus{srv.Address, srv.Port, st})
+			}
+			result = append(result, ts)
+		}
 	}
 	return result, nil
 }
@@ -596,7 +632,7 @@ func (s *Server) rollback(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	return nil, s.change(r, func(st *config.State) (string, error) {
-		st.Hosts, st.Backends = snapshot.Hosts, snapshot.Backends
+		st.Hosts, st.Backends, st.Services = snapshot.Hosts, snapshot.Backends, snapshot.Services
 		return fmt.Sprintf("Roll back to change %d", id), nil
 	})
 }

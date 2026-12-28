@@ -25,9 +25,12 @@ var schema string
 //go:embed schema2.sql
 var schema2 string
 
+//go:embed schema3.sql
+var schema3 string
+
 // migrations run in order, once each. Append to the list; never edit an entry
 // that was released.
-var migrations = []string{schema, schema2}
+var migrations = []string{schema, schema2, schema3}
 
 const keepApplies = 100
 
@@ -176,21 +179,22 @@ func (s *Store) Change(ctx context.Context, username string, edit func(*config.S
 
 func (s *Store) load(tx *sql.Tx) (config.State, error) {
 	state := s.base
-	state.Backends, state.Hosts = []config.Backend{}, []config.ProxyHost{}
+	state.Backends, state.Hosts, state.Services = []config.Backend{}, []config.ProxyHost{}, []config.Service{}
 	err := tx.QueryRow(`SELECT
 		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'backends'), 0),
 		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'proxy_hosts'), 0),
+		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'services'), 0),
 		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'certificates'), 0)`).
-		Scan(&state.NextBackendID, &state.NextHostID, &state.NextCertificateID)
+		Scan(&state.NextBackendID, &state.NextHostID, &state.NextServiceID, &state.NextCertificateID)
 	if err != nil {
 		return state, err
 	}
 	if state.Certificates, err = s.loadCertificates(tx); err != nil {
 		return state, err
 	}
-	err = each(tx, "SELECT id, name, balance FROM backends ORDER BY id", func(rows *sql.Rows) error {
+	err = each(tx, "SELECT id, name, balance, sticky, check_path FROM backends ORDER BY id", func(rows *sql.Rows) error {
 		var b config.Backend
-		err := rows.Scan(&b.ID, &b.Name, &b.Balance)
+		err := rows.Scan(&b.ID, &b.Name, &b.Balance, &b.Sticky, &b.CheckPath)
 		state.Backends = append(state.Backends, b)
 		return err
 	})
@@ -201,10 +205,10 @@ func (s *Store) load(tx *sql.Tx) (config.State, error) {
 	for i := range state.Backends {
 		backends[state.Backends[i].ID] = &state.Backends[i]
 	}
-	err = each(tx, "SELECT backend_id, address, port, weight, tls, tls_skip_verify FROM servers ORDER BY backend_id, position", func(rows *sql.Rows) error {
+	err = each(tx, "SELECT backend_id, address, port, weight, tls, tls_skip_verify, state FROM servers ORDER BY backend_id, position", func(rows *sql.Rows) error {
 		var id int
 		var srv config.Server
-		if err := rows.Scan(&id, &srv.Address, &srv.Port, &srv.Weight, &srv.TLS, &srv.TLSSkipVerify); err != nil {
+		if err := rows.Scan(&id, &srv.Address, &srv.Port, &srv.Weight, &srv.TLS, &srv.TLSSkipVerify, &srv.State); err != nil {
 			return err
 		}
 		backends[id].Servers = append(backends[id].Servers, srv)
@@ -218,6 +222,19 @@ func (s *Store) load(tx *sql.Tx) (config.State, error) {
 		var h config.ProxyHost
 		err := rows.Scan(&h.ID, &h.Enabled, &h.BackendID, &h.CertificateID, &h.ForceHTTPS, &h.HSTS)
 		state.Hosts = append(state.Hosts, h)
+		return err
+	})
+	if err != nil {
+		return state, err
+	}
+	err = each(tx, "SELECT id, enabled, name, port, domains, backend_id, proxy_protocol FROM services ORDER BY id", func(rows *sql.Rows) error {
+		var t config.Service
+		var domains string
+		if err := rows.Scan(&t.ID, &t.Enabled, &t.Name, &t.Port, &domains, &t.BackendID, &t.ProxyProtocol); err != nil {
+			return err
+		}
+		err := json.Unmarshal([]byte(domains), &t.Domains)
+		state.Services = append(state.Services, t)
 		return err
 	})
 	if err != nil {
@@ -263,6 +280,7 @@ func (s *Store) save(tx *sql.Tx, state config.State) error {
 		}
 	}
 	exec("DELETE FROM proxy_hosts")
+	exec("DELETE FROM services")
 	exec("DELETE FROM backends")
 	exec("DELETE FROM certificates")
 	for _, c := range state.Certificates {
@@ -271,11 +289,17 @@ func (s *Store) save(tx *sql.Tx, state config.State) error {
 		}
 	}
 	for _, b := range state.Backends {
-		exec("INSERT INTO backends (id, name, balance) VALUES (?, ?, ?)", b.ID, b.Name, b.Balance)
+		exec("INSERT INTO backends (id, name, balance, sticky, check_path) VALUES (?, ?, ?, ?, ?)", b.ID, b.Name, b.Balance, b.Sticky, b.CheckPath)
 		for i, srv := range b.Servers {
-			exec("INSERT INTO servers (backend_id, position, address, port, weight, tls, tls_skip_verify) VALUES (?, ?, ?, ?, ?, ?, ?)",
-				b.ID, i, srv.Address, srv.Port, srv.Weight, srv.TLS, srv.TLSSkipVerify)
+			exec("INSERT INTO servers (backend_id, position, address, port, weight, tls, tls_skip_verify, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				b.ID, i, srv.Address, srv.Port, srv.Weight, srv.TLS, srv.TLSSkipVerify, srv.State)
 		}
+	}
+	for _, t := range state.Services {
+		domains, e := json.Marshal(t.Domains)
+		err = errors.Join(err, e)
+		exec("INSERT INTO services (id, enabled, name, port, domains, backend_id, proxy_protocol) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			t.ID, t.Enabled, t.Name, t.Port, string(domains), t.BackendID, t.ProxyProtocol)
 	}
 	for _, h := range state.Hosts {
 		exec("INSERT INTO proxy_hosts (id, enabled, backend_id, certificate_id, force_https, hsts) VALUES (?, ?, ?, nullif(?, 0), ?, ?)",

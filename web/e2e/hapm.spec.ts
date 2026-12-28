@@ -8,9 +8,9 @@ import { expect, type Page, test } from "@playwright/test";
 const proxy = process.env.HAPM_PROXY!;
 
 /** Asks HAProxy for a domain, and returns the status and which server answered. */
-async function visit(domain: string) {
+async function visit(domain: string, url = proxy) {
   const response = await new Promise<IncomingMessage>((resolve, reject) =>
-    get(proxy, { headers: { host: domain }, agent: false }, resolve).on("error", reject),
+    get(url, { headers: { host: domain }, agent: false }, resolve).on("error", reject),
   );
   const body = (await response.toArray()).join("");
   return { status: response.statusCode, server: /^Name: (.*)$/m.exec(body)?.[1] };
@@ -133,6 +133,49 @@ test("from first run to rollback", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize({ width: 1280, height: 720 });
   await shot(page, "hosts-dark");
+
+  // A TCP service, and taking a server out.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.getByRole("link", { name: "TCP services" }).click();
+  await page.getByRole("button", { name: "Add service" }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Raw");
+  await dialog.getByLabel("Port").first().fill("80");
+  await dialog.getByLabel("Address", { exact: true }).fill("one:80");
+  await dialog.getByLabel("Address", { exact: true }).blur();
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("port 80 is for hosts");
+  await dialog.getByLabel("Port").first().fill("9000");
+  await shot(page, "add-service");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Port 9000")).toBeVisible();
+  expect((await visit("any", process.env.HAPM_TCP)).server).toBe("one");
+  await page.getByRole("link", { name: "Backends" }).click();
+  await page.getByRole("button", { name: "Edit app.test" }).click();
+  await dialog.getByLabel("Address").nth(1).fill("two");
+  await dialog.getByLabel("Health check path").fill("/health");
+  await dialog.getByLabel("Keep each visitor on one server").check();
+  await shot(page, "edit-backend");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  const [first, second] = [page.getByLabel("State of one").first(), page.getByLabel("State of two")];
+  await first.selectOption("Maintenance");
+  await expect(page.locator(".maintenance")).toBeVisible();
+  await expect(first).toBeEnabled();
+  expect((await visit("app.test")).server).toBe("two");
+  await second.selectOption("Drain");
+  await expect(page.locator(".servers .drain")).toBeVisible();
+  await shot(page, "server-states");
+  await expect(first).toBeEnabled();
+  await first.selectOption("Active");
+  await expect(first).toBeEnabled();
+  await second.selectOption("Active");
+  await expect(second).toBeEnabled();
+  expect((await visit("app.test")).status).toBe(200);
+  await page.getByRole("link", { name: "Traffic" }).click();
+  await expect(page.getByRole("img", { name: /^Requests: / })).toBeVisible();
+  await expect(page.getByRole("rowheader", { name: "app.test, *.app.test" })).toBeVisible();
+  await page.getByRole("link", { name: "Hosts" }).click();
 
   // HTTPS with an uploaded certificate.
   await page.emulateMedia({ colorScheme: "light" });

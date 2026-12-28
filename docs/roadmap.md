@@ -68,10 +68,10 @@ UI:
 
 ### M3: Beyond NPM
 
-- [ ] TCP services and SNI passthrough
-- [ ] Drain and maintenance that survive a reload
-- [ ] Sticky sessions and HTTP health checks
-- [ ] Traffic dashboard and Prometheus endpoint
+- [x] TCP services and SNI passthrough
+- [x] Drain and maintenance that survive a reload
+- [x] Sticky sessions and HTTP health checks
+- [x] Traffic dashboard and Prometheus endpoint
 
 ### M4: v1.0
 

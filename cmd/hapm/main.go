@@ -27,6 +27,7 @@ import (
 	"github.com/raymondcsirak/hapm/internal/apply"
 	"github.com/raymondcsirak/hapm/internal/config"
 	"github.com/raymondcsirak/hapm/internal/store"
+	"github.com/raymondcsirak/hapm/internal/traffic"
 	"github.com/raymondcsirak/hapm/web"
 )
 
@@ -104,8 +105,11 @@ func serve(ctx context.Context, p *apply.Pipeline) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	worker.Go(func() { certificates.Run(ctx) })
+	recorder := &traffic.Recorder{Read: p.Traffic}
+	worker.Go(func() { recorder.Run(ctx) })
 
-	server := &api.Server{Store: db, Pipeline: p, UI: web.Files(), Certificates: certificates}
+	server := &api.Server{Store: db, Pipeline: p, UI: web.Files(), Certificates: certificates,
+		Traffic: recorder, MetricsToken: os.Getenv("HAPM_METRICS_TOKEN")}
 	if done, err := db.HasUsers(ctx); err != nil {
 		return err
 	} else if !done {

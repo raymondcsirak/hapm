@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { Data } from "./App";
 import { api, type Host } from "./api";
-import { BackendFields, balances, emptyDraft, fromDraft, Servers } from "./Backends";
+import { BackendChoice, backendInput, balances, emptyDraft, Servers } from "./Backends";
 import { CertificateState, CheckField, checkInput, covers, expiresSoon, splitDomains } from "./Certificates";
-import { Check, Dialog, Field, message } from "./ui";
+import { Check, Dialog, Field, Toggle } from "./ui";
 
 export function Hosts(data: Data) {
   const { hosts, backends, certificates, status, reload } = data;
@@ -51,7 +51,14 @@ export function Hosts(data: Data) {
               </div>
               {backend && <Servers backend={backend} status={status} />}
               <div className="row-actions">
-                <Toggle host={host} reload={reload} />
+                <Toggle
+                  label={`${host.domains[0]} is on`}
+                  checked={host.enabled}
+                  onChange={async (enabled) => {
+                    await api.saveHost({ ...host, enabled }, host.id);
+                    await reload();
+                  }}
+                />
                 <button onClick={() => setEditing(host)} aria-label={`Edit ${host.domains[0]}`}>
                   Edit
                 </button>
@@ -84,41 +91,11 @@ export function Hosts(data: Data) {
   );
 }
 
-function Toggle({ host, reload }: { host: Host; reload: Data["reload"] }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  return (
-    <label className="toggle" title={error || undefined}>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-label={`${host.domains[0]} is on`}
-        checked={host.enabled}
-        disabled={busy}
-        onChange={async () => {
-          setBusy(true);
-          setError("");
-          try {
-            await api.saveHost({ ...host, enabled: !host.enabled }, host.id);
-            await reload();
-          } catch (e) {
-            setError(message(e));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      />
-      {error ? <span role="alert">Failed: {error}</span> : host.enabled ? "On" : "Off"}
-    </label>
-  );
-}
-
 /** The certificate of a host: none, a new automatic one, or the ID of an existing one. */
 type Choice = "none" | "new" | number;
 
 function HostDialog({ host, backends, certificates, dnsAccounts, onClose, reload }: Data & { host?: Host; onClose: () => void }) {
   const [domains, setDomains] = useState(host?.domains.join("\n") ?? "");
-  // 0 stands for a new backend.
   const [backendId, setBackendId] = useState(host?.backend_id ?? 0);
   const [draft, setDraft] = useState(emptyDraft);
   const [choice, setChoice] = useState<Choice>(host?.certificate_id || "none");
@@ -134,9 +111,6 @@ function HostDialog({ host, backends, certificates, dnsAccounts, onClose, reload
       submit={host ? "Save" : "Add"}
       onClose={onClose}
       onSubmit={async () => {
-        const target = backendId
-          ? { backend_id: backendId }
-          : { backend: fromDraft({ ...draft, name: draft.name.trim() || (names[0] ?? "") }) };
         const secure = choice !== "none";
         const https = {
           certificate_id: typeof choice === "number" ? choice : 0,
@@ -144,7 +118,7 @@ function HostDialog({ host, backends, certificates, dnsAccounts, onClose, reload
           force_https: secure && forceHTTPS,
           hsts: secure && forceHTTPS && hsts,
         };
-        await api.saveHost({ domains: names, enabled: host?.enabled ?? true, ...target, ...https }, host?.id);
+        await api.saveHost({ domains: names, enabled: host?.enabled ?? true, ...backendInput(backendId, draft, names[0] ?? ""), ...https }, host?.id);
         await reload();
       }}
     >
@@ -163,19 +137,14 @@ function HostDialog({ host, backends, certificates, dnsAccounts, onClose, reload
           />
         )}
       </Field>
-      <Field label="Send traffic to">
-        {(p) => (
-          <select {...p} value={backendId} onChange={(e) => setBackendId(Number(e.target.value))}>
-            <option value={0}>A new backend</option>
-            {backends.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-      {backendId === 0 && <BackendFields draft={draft} onChange={setDraft} namePlaceholder={names[0] ?? "Same as the domain"} />}
+      <BackendChoice
+        backends={backends}
+        value={backendId}
+        onChange={setBackendId}
+        draft={draft}
+        onDraft={setDraft}
+        namePlaceholder={names[0] ?? "Same as the domain"}
+      />
       <Field
         label="HTTPS"
         hint={
