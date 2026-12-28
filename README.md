@@ -28,3 +28,7 @@ It is not for fleets managed with Ansible, Puppet or GitOps. HAPM owns its HAPro
 | [Decisions](docs/decisions.md) | Choices made, their reasons, and open questions |
 | [Reference config](docs/reference/README.md) | A working example of the config HAPM should generate |
 | [AGENTS.md](AGENTS.md) | Rules for contributors and coding agents |
+
+## Licence
+
+[MIT](LICENSE)

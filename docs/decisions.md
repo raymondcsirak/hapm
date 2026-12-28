@@ -11,6 +11,7 @@
 | 5 | lego for certificates | Proposed |
 | 6 | HAProxy 3.4 LTS | Proposed |
 | 7 | s6-overlay as the supervisor | Proposed |
+| 8 | MIT licence | Agreed |
 
 ### 2. The database owns the config
 
@@ -36,11 +37,14 @@ lego supports many DNS providers, which homelab users need for wildcards. HAProx
 
 The proxy must survive an app crash or restart. If the app started HAProxy itself, the two would share a fate.
 
+### 8. MIT licence
+
+The same licence as Nginx Proxy Manager, which is the model for this project. HAProxy itself is GPL and ships in the image as a separate program, so the image must include its licence and point to its source.
+
 ## Open questions
 
 | Question | Recommendation | Needed by |
 |---|---|---|
-| Licence? The repository is public and has none, so nobody may legally reuse the code. | MIT, as Nginx Proxy Manager uses. Choose AGPL-3.0 if closed hosted forks are a concern. | Before outside contributions |
 | Run as non-root? | Yes, if s6 and binding :80/:443 work with it, including under host networking. Test it in M0. | M0 |
 | Host networking or published ports? | Support both. New TCP ports need a container change with published ports, and the UI must say so. | M3 |
 | Is the name free? | "hapm" is short, but check for clashes on Docker Hub and GitHub. | Before the first release |
