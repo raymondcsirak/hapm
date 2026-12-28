@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Account } from "./Account";
-import { ApiError, api, type Backend, type BackendStatus, type Certificate, type DNSAccount, type Host } from "./api";
+import { ApiError, api, type Backend, type BackendStatus, type Certificate, type DNSAccount, type Host, type Service } from "./api";
 import { Login, Setup } from "./Auth";
 import { Backends } from "./Backends";
 import { Certificates } from "./Certificates";
 import { History } from "./History";
 import { Hosts } from "./Hosts";
+import { Services } from "./Services";
+import { Traffic } from "./Traffic";
 import { ErrorText, Logo, message } from "./ui";
 
 type Session = { state: "loading" | "setup" | "login"; error?: string } | { state: "in"; username: string };
@@ -40,11 +42,12 @@ export function App() {
   }
 }
 
-type Saved = Pick<Data, "hosts" | "backends" | "dnsAccounts">;
+type Saved = Pick<Data, "hosts" | "services" | "backends" | "dnsAccounts">;
 
 export type Data = {
   hosts: Host[];
   backends: Backend[];
+  services: Service[];
   certificates: Certificate[];
   dnsAccounts: DNSAccount[];
   status: BackendStatus[];
@@ -52,7 +55,7 @@ export type Data = {
   reload: () => Promise<void>;
 };
 
-const pages = { hosts: "Hosts", backends: "Backends", certificates: "Certificates", history: "History", account: "Account" };
+const pages = { hosts: "Hosts", services: "TCP services", backends: "Backends", certificates: "Certificates", traffic: "Traffic", history: "History", account: "Account" };
 type Page = keyof typeof pages;
 
 const currentPage = (): Page => {
@@ -87,8 +90,8 @@ function Main({ username, onSessionLost }: { username: string; onSessionLost: ()
   }, [failed]);
   const reload = useCallback(async () => {
     try {
-      const [hosts, backends, dnsAccounts] = await Promise.all([api.hosts(), api.backends(), api.dnsAccounts()]);
-      setSaved({ hosts, backends, dnsAccounts });
+      const [hosts, services, backends, dnsAccounts] = await Promise.all([api.hosts(), api.services(), api.backends(), api.dnsAccounts()]);
+      setSaved({ hosts, services, backends, dnsAccounts });
     } catch (e) {
       return failed(e);
     }
@@ -126,6 +129,8 @@ function Main({ username, onSessionLost }: { username: string; onSessionLost: ()
         {data && page === "hosts" && <Hosts {...data} />}
         {data && page === "backends" && <Backends {...data} />}
         {data && page === "certificates" && <Certificates {...data} />}
+        {data && page === "services" && <Services {...data} />}
+        {data && page === "traffic" && <Traffic {...data} />}
         {data && page === "history" && <History {...data} />}
         {page === "account" && <Account username={username} onLogout={onSessionLost} />}
       </main>

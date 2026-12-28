@@ -17,6 +17,7 @@
 | 11 | SQLite through a pure Go driver | Proposed |
 | 12 | Certificates are installed with a reload | Proposed |
 | 13 | IPv6 when the machine has it | Proposed |
+| 14 | Traffic history stays in memory | Proposed |
 
 ### 2. The database owns the config
 
@@ -52,7 +53,7 @@ It fits a proxy best: any port can be opened without touching the container, and
 
 ### 10. Backends are separate from hosts
 
-Hosts link to a backend instead of each having its own servers. One set of servers can then serve several domains and, later, TCP services, and is changed in one place. Nginx Proxy Manager has a single form for both, so the host form can create both together.
+Hosts link to a backend instead of each having its own servers. One set of servers can then serve several domains and TCP services, and is changed in one place. Nginx Proxy Manager has a single form for both, so the host form can create both together.
 
 ### 11. SQLite through a pure Go driver
 
@@ -65,6 +66,10 @@ HAProxy can take a new certificate through its socket, but then there would be t
 ### 13. IPv6 when the machine has it
 
 HAProxy listens on IPv4 and IPv6 with separate sockets. It fails to start if IPv6 is off, so HAPM checks for it at each start and leaves the IPv6 lines out if needed.
+
+### 14. Traffic history stays in memory
+
+The UI shows the last hour, enough to see what happens now. A longer history is a job for Prometheus, which HAPM feeds.
 
 ## Open questions
 

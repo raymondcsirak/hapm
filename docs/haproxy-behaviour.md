@@ -25,7 +25,8 @@ A `reload` that arrives while the master starts its first worker is never answer
 
 - A server put into `maint` through the socket returns to normal after a reload.
 - A server rendered as `disabled` stays in maintenance after a reload, and `set server ... state ready` still brings it back.
-- A server rendered with `weight 0` receives no new balanced traffic after a reload.
+- A server rendered with `weight 0` receives no new balanced traffic after a reload. HAProxy still reports it as `UP`. Visitors with a sticky cookie for it still get there.
+- `http_fail_cnt` in a stick table leaves out errors that HAProxy answers itself, such as a 503 when no server is up.
 
 ## Host networking
 

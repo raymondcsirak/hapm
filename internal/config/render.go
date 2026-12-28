@@ -1,7 +1,9 @@
 package config
 
 import (
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"fmt"
 	"net/netip"
 	"strings"
@@ -12,11 +14,19 @@ import (
 var source string
 
 var tmpl = template.Must(template.New("haproxy.cfg").Funcs(template.FuncMap{
-	"address": address, "backend": BackendName, "server": ServerName, "tls": serverTLS,
+	"address": address, "backend": BackendName, "service": ServiceName, "server": ServerName,
+	"options": serverOptions, "tls": serverTLS, "cookie": serverCookie,
 }).Parse(source))
 
 // BackendName is what HAProxy calls a backend. It appears in logs and statistics.
 func BackendName(id int) string { return fmt.Sprintf("be_%d", id) }
+
+// ServiceName is what HAProxy calls the backend of a TCP service. It has its own
+// one, because a backend for hosts looks inside HTTP.
+func ServiceName(id int) string { return fmt.Sprintf("tcp_%d", id) }
+
+// HostKey is the name of a host in maps and in the traffic table.
+func HostKey(id int) string { return fmt.Sprintf("host_%d", id) }
 
 // ServerName is what HAProxy calls the server at this position in a backend.
 func ServerName(index int) string { return fmt.Sprintf("s%d", index+1) }
@@ -33,7 +43,7 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 	}
 	files := Files{}
 	add := func(file, format string, args ...any) { files[file] += fmt.Sprintf(format+"\n", args...) }
-	for _, name := range []string{"domains", "wildcards", "backends", "https", "force-https", "hsts", "acme"} {
+	for _, name := range []string{"domains", "wildcards", "backends", "https", "force-https", "hsts", "acme", "passthrough", "passthrough-wildcards"} {
 		files["maps/"+name+".map"] = ""
 	}
 	issued := s.issued()
@@ -42,7 +52,7 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 		if !h.Enabled {
 			continue
 		}
-		key := fmt.Sprintf("host_%d", h.ID)
+		key := HostKey(h.ID)
 		for _, d := range h.Domains {
 			if suffix, ok := strings.CutPrefix(d, "*"); ok {
 				add("maps/wildcards.map", "%s %s", suffix, key)
@@ -79,12 +89,27 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 			}
 		}
 	}
+	passthrough := false
+	for _, t := range s.Services {
+		if !t.Enabled {
+			continue
+		}
+		for _, d := range t.Domains {
+			passthrough = true
+			if suffix, ok := strings.CutPrefix(d, "*"); ok {
+				add("maps/passthrough-wildcards.map", "%s %s", suffix, ServiceName(t.ID))
+			} else {
+				add("maps/passthrough.map", "%s %s", d, ServiceName(t.ID))
+			}
+		}
+	}
 	var cfg strings.Builder
 	err := tmpl.Execute(&cfg, struct {
 		State
-		TLSHosts   bool
-		Unresolved map[string]bool
-	}{s, len(used) > 0, unresolved})
+		TLSHosts    bool
+		Passthrough bool
+		Unresolved  map[string]bool
+	}{s, len(used) > 0, passthrough, unresolved})
 	files["haproxy.cfg"] = cfg.String()
 	return files, err
 }
@@ -102,13 +127,61 @@ func (s State) issued() map[int]bool {
 
 // Ports lists the TCP ports HAProxy listens on for this state.
 func (s State) Ports() []int {
-	issued := s.issued()
+	ports := []int{s.HTTPPort}
+	issued, https := s.issued(), false
 	for _, h := range s.Hosts {
-		if h.Enabled && issued[h.CertificateID] {
-			return []int{s.HTTPPort, s.HTTPSPort}
+		https = https || h.Enabled && issued[h.CertificateID]
+	}
+	for _, t := range s.Services {
+		if t.Enabled && t.Port != 0 {
+			ports = append(ports, t.Port)
+		}
+		https = https || t.Enabled && len(t.Domains) > 0
+	}
+	if https {
+		ports = append(ports, s.HTTPSPort)
+	}
+	return ports
+}
+
+// Backend returns the backend with this ID, or nil.
+func (s State) Backend(id int) *Backend {
+	for i := range s.Backends {
+		if s.Backends[i].ID == id {
+			return &s.Backends[i]
 		}
 	}
-	return []int{s.HTTPPort}
+	return nil
+}
+
+// CheckHost returns the Host header for health checks of a backend: the first
+// domain that leads to it, since a server may refuse others.
+func (s State) CheckHost(backendID int) string {
+	for _, h := range s.Hosts {
+		for _, d := range h.Domains {
+			if h.BackendID == backendID && !strings.HasPrefix(d, "*") {
+				return d
+			}
+		}
+	}
+	return "localhost"
+}
+
+func serverOptions(s Server) string {
+	switch s.State {
+	case Drain:
+		return "weight 0 check"
+	case Maintenance:
+		return fmt.Sprintf("weight %d check disabled", s.Weight)
+	}
+	return fmt.Sprintf("weight %d check", s.Weight)
+}
+
+// serverCookie stays the same when servers are added, removed or sorted, and
+// does not tell visitors the address.
+func serverCookie(s Server) string {
+	sum := sha256.Sum256([]byte(address(s)))
+	return hex.EncodeToString(sum[:6])
 }
 
 func address(s Server) string {

@@ -24,11 +24,13 @@ type State struct {
 
 	Backends []Backend   `json:"backends"`
 	Hosts    []ProxyHost `json:"hosts"`
+	Services []Service   `json:"services"`
 
 	// The next IDs that were never used, so a stale client cannot change the
 	// wrong object.
 	NextBackendID     int `json:"-"`
 	NextHostID        int `json:"-"`
+	NextServiceID     int `json:"-"`
 	NextCertificateID int `json:"-"`
 }
 
@@ -48,6 +50,14 @@ func (s *State) AddHost(h ProxyHost) int {
 	return h.ID
 }
 
+// AddService gives the service a new ID, which it returns.
+func (s *State) AddService(t Service) int {
+	t.ID = s.NextServiceID
+	s.NextServiceID++
+	s.Services = append(s.Services, t)
+	return t.ID
+}
+
 // AddCertificate gives the certificate a new ID, which it returns.
 func (s *State) AddCertificate(c Certificate) int {
 	c.ID = s.NextCertificateID
@@ -56,12 +66,16 @@ func (s *State) AddCertificate(c Certificate) int {
 	return c.ID
 }
 
-// Backend is a named group of servers. Any number of hosts can link to it.
+// Backend is a named group of servers. Any number of hosts and services can link
+// to it.
 type Backend struct {
 	ID      int      `json:"id"`
 	Name    string   `json:"name"`
 	Balance string   `json:"balance"` // one of Balances
 	Servers []Server `json:"servers"`
+
+	Sticky    bool   `json:"sticky"`     // a cookie keeps each visitor on one server
+	CheckPath string `json:"check_path"` // ask for this path to check health; empty to only connect
 }
 
 // Server receives a backend's traffic.
@@ -72,7 +86,15 @@ type Server struct {
 
 	TLS           bool `json:"tls"`             // speak HTTPS to the server
 	TLSSkipVerify bool `json:"tls_skip_verify"` // accept any certificate from it
+
+	State string `json:"state"` // Active, Drain or Maintenance
 }
+
+const (
+	Active      = "active"
+	Drain       = "drain"       // no new visitors, except those that a cookie sends here
+	Maintenance = "maintenance" // no traffic and no health checks
+)
 
 // ProxyHost is a frontend: it routes one or more domains to a backend.
 type ProxyHost struct {
@@ -84,6 +106,19 @@ type ProxyHost struct {
 	CertificateID int  `json:"certificate_id"` // 0 for plain HTTP
 	ForceHTTPS    bool `json:"force_https"`
 	HSTS          bool `json:"hsts"`
+}
+
+// Service passes TCP connections to a backend without looking inside. It takes
+// either all connections on a port, or those on the HTTPS port that ask for one
+// of its domains, still encrypted.
+type Service struct {
+	ID            int      `json:"id"`
+	Enabled       bool     `json:"enabled"`
+	Name          string   `json:"name"`
+	Port          int      `json:"port"`    // 0 if it has domains
+	Domains       []string `json:"domains"` // empty if it has a port
+	BackendID     int      `json:"backend_id"`
+	ProxyProtocol bool     `json:"proxy_protocol"` // tell the server the client's address
 }
 
 // Balances lists the load balancing types. The first is the default.
@@ -106,10 +141,21 @@ func (s *State) Normalize() {
 			if srv.Weight == 0 {
 				srv.Weight = 1
 			}
+			if srv.State == "" {
+				srv.State = Active
+			}
 		}
 	}
 	for i := range s.Hosts {
 		normalizeDomains(s.Hosts[i].Domains)
+	}
+	for i := range s.Services {
+		t := &s.Services[i]
+		t.Name = strings.TrimSpace(t.Name)
+		if t.Domains == nil {
+			t.Domains = []string{}
+		}
+		normalizeDomains(t.Domains)
 	}
 	for i := range s.Certificates {
 		normalizeDomains(s.Certificates[i].Domains)
@@ -123,8 +169,8 @@ func normalizeDomains(domains []string) {
 }
 
 // Validate reports every problem in the state. Everything that passes is safe
-// to write into an HAProxy config or map file without quoting. Backend names
-// are the exception: they are never rendered.
+// to write into an HAProxy config or map file without quoting. Names of backends
+// and services are the exception: they are never rendered.
 func (s State) Validate() error {
 	var errs []error
 	bad := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
@@ -135,12 +181,12 @@ func (s State) Validate() error {
 		bad("HTTPS port %d is not usable", s.HTTPSPort)
 	}
 
-	backends, names := map[int]bool{}, map[string]bool{}
+	backends, names := map[int]Backend{}, map[string]bool{}
 	for _, b := range s.Backends {
-		if b.ID < 1 || backends[b.ID] {
+		if _, ok := backends[b.ID]; b.ID < 1 || ok {
 			bad("backend id %d is invalid or used twice", b.ID)
 		}
-		backends[b.ID] = true
+		backends[b.ID] = b
 		if !validLabel(b.Name) {
 			bad("backend name %q must have 1 to 100 printable characters", b.Name)
 		}
@@ -154,7 +200,13 @@ func (s State) Validate() error {
 		if len(b.Servers) == 0 {
 			bad("backend %q has no server", b.Name)
 		}
+		if b.CheckPath != "" && !checkPath.MatchString(b.CheckPath) {
+			bad("%q is not a path for a health check; it must start with / and have no spaces", b.CheckPath)
+		}
 		for _, srv := range b.Servers {
+			if srv.State != Active && srv.State != Drain && srv.State != Maintenance {
+				bad("%q is not a server state", srv.State)
+			}
 			if !validAddress(srv.Address) {
 				bad("%q is not a valid hostname or IP address", srv.Address)
 			}
@@ -198,7 +250,7 @@ func (s State) Validate() error {
 			bad("host id %d is invalid or used twice", h.ID)
 		}
 		hosts[h.ID] = true
-		if !backends[h.BackendID] {
+		if _, ok := backends[h.BackendID]; !ok {
 			bad("backend %d does not exist", h.BackendID)
 		}
 		if _, ok := certificates[h.CertificateID]; !ok && h.CertificateID != 0 {
@@ -226,8 +278,60 @@ func (s State) Validate() error {
 			domains[d] = true
 		}
 	}
+
+	services, ports, passed := map[int]bool{}, map[int]bool{}, map[string]bool{}
+	secure := map[string]bool{} // domains that hosts serve on the HTTPS port
+	for _, h := range s.Hosts {
+		for _, d := range h.Domains {
+			secure[d] = h.CertificateID != 0
+		}
+	}
+	for _, t := range s.Services {
+		if t.ID < 1 || services[t.ID] {
+			bad("service id %d is invalid or used twice", t.ID)
+		}
+		services[t.ID] = true
+		if !validLabel(t.Name) {
+			bad("service name %q must have 1 to 100 printable characters", t.Name)
+		}
+		if b, ok := backends[t.BackendID]; !ok {
+			bad("backend %d does not exist", t.BackendID)
+		} else if b.Balance == "uri" {
+			bad("backend %q balances by URL, which a TCP service cannot see", b.Name)
+		}
+		if (t.Port == 0) == (len(t.Domains) == 0) {
+			bad("service %q needs either a port or domains", t.Name)
+		}
+		if t.Port != 0 {
+			if !validPort(t.Port) {
+				bad("port %d is not between 1 and 65535", t.Port)
+			}
+			if t.Port == s.HTTPPort || t.Port == s.HTTPSPort {
+				bad("port %d is for hosts", t.Port)
+			}
+			if ports[t.Port] {
+				bad("port %d is used twice", t.Port)
+			}
+			ports[t.Port] = true
+		}
+		for _, d := range t.Domains {
+			if !validDomain(d) {
+				bad("%q is not a valid domain", d)
+			}
+			if passed[d] {
+				bad("domain %q is used by two services", d)
+			}
+			passed[d] = true
+			if secure[d] {
+				bad("domain %q belongs to a host with a certificate, so its connections cannot be passed on encrypted", d)
+			}
+		}
+	}
 	return errors.Join(errs...)
 }
+
+// checkPath leaves out characters that mean something to HAProxy.
+var checkPath = regexp.MustCompile(`^/[A-Za-z0-9/._~?=&%+:@,;!-]{0,250}$`)
 
 func validPort(p int) bool { return p >= 1 && p <= 65535 }
 

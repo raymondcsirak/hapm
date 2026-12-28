@@ -18,7 +18,7 @@ import (
 var update = flag.Bool("update", false, "rewrite the golden files")
 
 func sample() State {
-	return State{HTTPPort: 80, HTTPSPort: 443, IPv6: true,
+	s := State{HTTPPort: 80, HTTPSPort: 443, IPv6: true,
 		Certificates: []Certificate{
 			{ID: 1, Source: SourceACME, Challenge: HTTP01, Domains: []string{"secure.example.com"}, PEM: "(certificate 1)\n"},
 			{ID: 2, Source: SourceACME, Challenge: HTTP01, Domains: []string{"pending.example.com"}},
@@ -27,7 +27,8 @@ func sample() State {
 		},
 		Backends: []Backend{
 			{ID: 1, Name: "App", Balance: "roundrobin", Servers: []Server{{Address: "my_app", Port: 8080, Weight: 3}, {Address: "10.0.0.5", Port: 80, Weight: 1}}},
-			{ID: 2, Name: "IPv6", Balance: "leastconn", Servers: []Server{{Address: "2001:db8::1", Port: 80, Weight: 1}}},
+			{ID: 2, Name: "IPv6", Balance: "leastconn", Sticky: true, CheckPath: "/health?full=1", Servers: []Server{
+				{Address: "2001:db8::1", Port: 80, Weight: 1}, {Address: "10.0.0.2", Port: 80, Weight: 2, State: Drain}, {Address: "10.0.0.3", Port: 80, Weight: 2, State: Maintenance}}},
 			{ID: 5, Name: "Sticky by address", Balance: "source", Servers: []Server{{Address: "10.0.0.6", Port: 80, Weight: 1}}},
 			{ID: 6, Name: "Cache", Balance: "uri", Servers: []Server{{Address: "10.0.0.7", Port: 80, Weight: 1}}},
 			{ID: 8, Name: "HTTPS", Balance: "roundrobin", Servers: []Server{
@@ -42,7 +43,14 @@ func sample() State {
 			{ID: 5, Enabled: true, Domains: []string{"secure.example.com"}, BackendID: 8, CertificateID: 1, ForceHTTPS: true, HSTS: true},
 			{ID: 6, Enabled: true, Domains: []string{"pending.example.com"}, BackendID: 1, CertificateID: 2, ForceHTTPS: true},
 			{ID: 7, Enabled: true, Domains: []string{"both.example.com", "*.wild.example.com"}, BackendID: 1, CertificateID: 3},
+		},
+		Services: []Service{
+			{ID: 1, Enabled: true, Name: "Database", Port: 5432, BackendID: 5},
+			{ID: 2, Enabled: true, Name: "Passed on", Domains: []string{"raw.example.com", "*.raw.example.com"}, BackendID: 8, ProxyProtocol: true},
+			{ID: 3, Enabled: false, Name: "Off", Port: 5433, BackendID: 5},
 		}}
+	s.Normalize()
+	return s
 }
 
 func TestRenderGolden(t *testing.T) {
@@ -81,7 +89,7 @@ func TestMapTargetsExist(t *testing.T) {
 			t.Errorf("%s has no backend", host)
 		}
 	}
-	for line := range strings.Lines(files["maps/backends.map"]) {
+	for line := range strings.Lines(files["maps/backends.map"] + files["maps/passthrough.map"] + files["maps/passthrough-wildcards.map"]) {
 		if backend := strings.Fields(line)[1]; !strings.Contains(files["haproxy.cfg"], "\nbackend "+backend+"\n") {
 			t.Errorf("missing backend %s", backend)
 		}
@@ -96,39 +104,50 @@ func TestValidateRejects(t *testing.T) {
 	address := func(a string) func(*State) { return backend(func(b *Backend) { b.Servers[0].Address = a }) }
 	domain := func(d string) func(*State) { return func(s *State) { s.Hosts[0].Domains = []string{d} } }
 	for name, change := range map[string]func(*State){
-		"no HTTP port":                  func(s *State) { s.HTTPPort = 0 },
-		"newline in domain":             domain("a.com x\nb.com"),
-		"trailing newline":              domain("a.com\n"),
-		"space in domain":               domain("a.com be_other"),
-		"upper-case domain":             domain("A.com"),
-		"wildcard in middle":            domain("a.*.com"),
-		"empty domain":                  domain(""),
-		"bare wildcard":                 domain("*."),
-		"options in address":            address("app:80 check"),
-		"newline in address":            address("app\nfrontend evil"),
-		"environment variable":          address("$HOME"),
-		"unix socket address":           address("unix@/run/x.sock"),
-		"port too high":                 backend(func(b *Backend) { b.Servers[0].Port = 70000 }),
-		"weight too high":               backend(func(b *Backend) { b.Servers[0].Weight = 257 }),
-		"no weight":                     backend(func(b *Backend) { b.Servers[0].Weight = 0 }),
-		"no server":                     backend(func(b *Backend) { b.Servers = nil }),
-		"unknown balance":               backend(func(b *Backend) { b.Balance = "roundrobin\n    option evil" }),
-		"no backend name":               backend(func(b *Backend) { b.Name = "" }),
-		"newline in name":               backend(func(b *Backend) { b.Name = "a\nb" }),
-		"duplicate backend name":        backend(func(b *Backend) { b.Name = "IPv6" }),
-		"duplicate backend id":          backend(func(b *Backend) { b.ID = 2 }),
-		"no domain":                     func(s *State) { s.Hosts[0].Domains = nil },
-		"missing backend":               func(s *State) { s.Hosts[0].BackendID = 99 },
-		"duplicate domain":              domain("v6.example.com"),
-		"domain of disabled one":        domain("off.example.com"),
-		"missing certificate":           func(s *State) { s.Hosts[0].CertificateID = 99 },
-		"uncovered domain":              func(s *State) { s.Hosts[0].CertificateID = 1 },
-		"forced without HTTPS":          func(s *State) { s.Hosts[0].ForceHTTPS = true },
-		"HSTS without force":            func(s *State) { s.Hosts[4].ForceHTTPS = false },
-		"wildcard by HTTP":              func(s *State) { s.Certificates[1].Domains = []string{"*.example.com"} },
-		"DNS without account":           func(s *State) { s.Certificates[1].Challenge = DNS01 },
-		"unknown challenge":             func(s *State) { s.Certificates[1].Challenge = "x" },
-		"newline in certificate domain": func(s *State) { s.Certificates[1].Domains = []string{"a.com 1\nb.com"} },
+		"no HTTP port":                      func(s *State) { s.HTTPPort = 0 },
+		"newline in domain":                 domain("a.com x\nb.com"),
+		"trailing newline":                  domain("a.com\n"),
+		"space in domain":                   domain("a.com be_other"),
+		"upper-case domain":                 domain("A.com"),
+		"wildcard in middle":                domain("a.*.com"),
+		"empty domain":                      domain(""),
+		"bare wildcard":                     domain("*."),
+		"options in address":                address("app:80 check"),
+		"newline in address":                address("app\nfrontend evil"),
+		"environment variable":              address("$HOME"),
+		"unix socket address":               address("unix@/run/x.sock"),
+		"port too high":                     backend(func(b *Backend) { b.Servers[0].Port = 70000 }),
+		"weight too high":                   backend(func(b *Backend) { b.Servers[0].Weight = 257 }),
+		"no weight":                         backend(func(b *Backend) { b.Servers[0].Weight = 0 }),
+		"no server":                         backend(func(b *Backend) { b.Servers = nil }),
+		"unknown balance":                   backend(func(b *Backend) { b.Balance = "roundrobin\n    option evil" }),
+		"no backend name":                   backend(func(b *Backend) { b.Name = "" }),
+		"newline in name":                   backend(func(b *Backend) { b.Name = "a\nb" }),
+		"duplicate backend name":            backend(func(b *Backend) { b.Name = "IPv6" }),
+		"duplicate backend id":              backend(func(b *Backend) { b.ID = 2 }),
+		"no domain":                         func(s *State) { s.Hosts[0].Domains = nil },
+		"missing backend":                   func(s *State) { s.Hosts[0].BackendID = 99 },
+		"duplicate domain":                  domain("v6.example.com"),
+		"domain of disabled one":            domain("off.example.com"),
+		"unknown server state":              backend(func(b *Backend) { b.Servers[0].State = "disabled" }),
+		"space in check path":               backend(func(b *Backend) { b.CheckPath = "/ ver" }),
+		"variable in check path":            backend(func(b *Backend) { b.CheckPath = "/$HOME" }),
+		"relative check path":               backend(func(b *Backend) { b.CheckPath = "health" }),
+		"service on a host port":            func(s *State) { s.Services[0].Port = 443 },
+		"port used twice":                   func(s *State) { s.Services[2].Port = 5432 },
+		"service with port and domain":      func(s *State) { s.Services[1].Port = 9 },
+		"service with neither":              func(s *State) { s.Services[0].Port = 0 },
+		"service without backend":           func(s *State) { s.Services[0].BackendID = 99 },
+		"service balanced by URL":           func(s *State) { s.Services[0].BackendID = 6 },
+		"passed-on domain of a secure host": func(s *State) { s.Services[1].Domains = []string{"secure.example.com"} },
+		"missing certificate":               func(s *State) { s.Hosts[0].CertificateID = 99 },
+		"uncovered domain":                  func(s *State) { s.Hosts[0].CertificateID = 1 },
+		"forced without HTTPS":              func(s *State) { s.Hosts[0].ForceHTTPS = true },
+		"HSTS without force":                func(s *State) { s.Hosts[4].ForceHTTPS = false },
+		"wildcard by HTTP":                  func(s *State) { s.Certificates[1].Domains = []string{"*.example.com"} },
+		"DNS without account":               func(s *State) { s.Certificates[1].Challenge = DNS01 },
+		"unknown challenge":                 func(s *State) { s.Certificates[1].Challenge = "x" },
+		"newline in certificate domain":     func(s *State) { s.Certificates[1].Domains = []string{"a.com 1\nb.com"} },
 	} {
 		s := sample()
 		change(&s)
