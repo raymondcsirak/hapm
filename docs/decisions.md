@@ -25,6 +25,7 @@
 | 19 | Releases are built from tags, on both architectures | Proposed |
 | 20 | Everything belongs to an app | Agreed |
 | 21 | Changes go live at once, with undo | Agreed |
+| 22 | A map without a graph library | Proposed |
 
 ### 2. The database owns the config
 
@@ -52,7 +53,7 @@ The proxy must survive an app crash or restart. If the app started HAProxy itsel
 
 ### 8. MIT licence
 
-The same licence as Nginx Proxy Manager, which is the model for this project. HAProxy itself is GPL and ships in the image as a separate program, so the image must include its licence and point to its source.
+The same licence as Nginx Proxy Manager, which this project first took as its model. HAProxy itself is GPL and ships in the image as a separate program, so the image must include its licence and point to its source.
 
 ### 9. Host networking first
 
@@ -107,6 +108,14 @@ A host or TCP service does not need a backend. The user puts a frontend on the m
 ### 21. Changes go live at once, with undo
 
 There is no "apply" button, because a state that is saved but not live is one more thing to understand and to forget. Instead, the last change can be taken back, and then the one before it. Undo restores the snapshot from before a change, through the same pipeline as every change. Certificates and access lists are not in snapshots, so undo passes over changes to them.
+
+### 22. A map without a graph library
+
+The map is React for the blocks and one animation loop of our own for springs, wires and requests. Graph editors such as React Flow bring their own look, state and drag rules, and would leave most of what makes this map ours still to write. The layout is computed from the state, so a new block always has a place, and only the user's own moves are saved.
+
+What the UI calls a backend is one machine, which HAProxy and the API call a server. The API's backend is the load balancer on the map. Users think of the machine that answers, and the group only matters once there are several.
+
+The dots on the wires come from HAProxy's counters, which the UI reads every two seconds. They are requests that happened, not decoration.
 
 ## Open questions
 

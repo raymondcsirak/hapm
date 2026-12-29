@@ -37,6 +37,9 @@ type State struct {
 	NextServiceID     int `json:"-"`
 	NextCertificateID int `json:"-"`
 	NextAccessListID  int `json:"-"`
+
+	// Revision is the ID of the last change in the history.
+	Revision int `json:"-"`
 }
 
 // AddBackend gives the backend a new ID, which it returns.

@@ -113,12 +113,20 @@ func describeService(st *config.State, a, b config.Service) string {
 	}, "Update "+name)
 }
 
+var balances = map[string]string{
+	"roundrobin": "round robin",
+	"leastconn":  "least connections",
+	"random":     "random choice",
+	"source":     "client address",
+	"uri":        "URL",
+}
+
 func describeBackend(st *config.State, a, b config.Backend) string {
 	name := frontends(st, b)
 	return one([]field{
 		{!slices.Equal(a.Servers, b.Servers), describeServers(name, a.Servers, b.Servers)},
 		{a.Name != b.Name, fmt.Sprintf("Rename %s to %s", a.Name, b.Name)},
-		{a.Balance != b.Balance, fmt.Sprintf("Balance %s by %s", name, b.Balance)},
+		{a.Balance != b.Balance, fmt.Sprintf("Balance %s by %s", name, balances[b.Balance])},
 		{a.Sticky != b.Sticky, pick(b.Sticky, "Keep visitors on one backend for ", "Let visitors change backends for ") + name},
 		{a.CheckPath != b.CheckPath, "Change the health check of " + name},
 		{a.Advanced != b.Advanced, "Change the HAProxy lines of " + name},

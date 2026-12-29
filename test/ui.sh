@@ -6,7 +6,7 @@ upstream=${UPSTREAM_IMAGE:-traefik/whoami:v1.11}
 id=hapm-ui-$$
 
 cleanup() {
-    docker rm -f "$id" "$id-one" "$id-two" >/dev/null 2>&1 || true
+    docker rm -fv "$id" "$id-one" "$id-two" >/dev/null 2>&1 || true
     docker network rm "$id" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT

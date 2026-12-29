@@ -164,6 +164,18 @@ func (s *Server) ui() http.Handler {
 
 type userKey struct{}
 
+// revisionHeader says which revision of the state an answer shows. A change that
+// sends it back is refused if there has been another one since, so that nobody
+// overwrites what they have not seen.
+const revisionHeader = "HAPM-Revision"
+
+type revisionKey struct{}
+
+// answers sets the revision that the answer shows.
+func answers(r *http.Request, revision int) {
+	*r.Context().Value(revisionKey{}).(*int) = revision
+}
+
 func username(r *http.Request) string {
 	name, _ := r.Context().Value(userKey{}).(string)
 	return name
@@ -186,10 +198,15 @@ func (s *Server) wrap(rt route) http.Handler {
 			}
 			r = r.WithContext(context.WithValue(r.Context(), userKey{}, name))
 		}
+		revision := -1
+		r = r.WithContext(context.WithValue(r.Context(), revisionKey{}, &revision))
 		result, err := rt.handle(w, r)
 		if err != nil {
 			sendError(w, r, err)
 			return
+		}
+		if revision >= 0 {
+			w.Header().Set(revisionHeader, strconv.Itoa(revision))
 		}
 		if result == nil {
 			w.WriteHeader(http.StatusNoContent)
@@ -393,12 +410,25 @@ func (s *Server) me(_ http.ResponseWriter, r *http.Request) (any, error) {
 // --- Backends ---------------------------------------------------------------
 
 func (s *Server) change(r *http.Request, edit func(*config.State) (action string, err error)) error {
-	err := s.Store.Change(r.Context(), username(r), edit, s.Pipeline.Apply)
+	err := s.Store.Change(r.Context(), username(r), func(st *config.State) (string, error) {
+		if seen := r.Header.Get(revisionHeader); seen != "" && seen != strconv.Itoa(st.Revision) {
+			return "", fail(http.StatusConflict, "something else has changed in the meantime; check it and try again")
+		}
+		return edit(st)
+	}, s.apply(r))
 	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY constraint") {
 		// The state has no DNS accounts, so only the database can tell.
 		return fail(http.StatusUnprocessableEntity, "this DNS account does not exist")
 	}
 	return err
+}
+
+// apply returns the pipeline, and lets the answer show the new revision.
+func (s *Server) apply(r *http.Request) store.Applier {
+	return func(ctx context.Context, next config.State, commit func() error) error {
+		answers(r, next.Revision)
+		return s.Pipeline.Apply(ctx, next, commit)
+	}
 }
 
 func (s *Server) listBackends(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -686,7 +716,7 @@ func (s *Server) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 			result = append(result, ts)
 		}
 	}
-	return map[string]any{"worker": worker, "backends": result, "hosts": hosts, "services": services}, nil
+	return map[string]any{"revision": state.Revision, "worker": worker, "backends": result, "hosts": hosts, "services": services}, nil
 }
 
 // warnings are problems that the user has to solve outside HAPM.
@@ -723,5 +753,5 @@ func (s *Server) undo(_ http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return nil, s.Store.Undo(r.Context(), username(r), id, s.Pipeline.Apply)
+	return nil, s.Store.Undo(r.Context(), username(r), id, s.apply(r))
 }

@@ -80,7 +80,7 @@ Every config change takes this path, one at a time behind a mutex.
 
 Step 4 is there because `haproxy -c` does not notice a busy port, and a reload that fails on a busy port refuses all new connections for about two seconds. See [HAProxy behaviour](haproxy-behaviour.md). It also misses maps that point to missing backends. Validation refuses a host whose backend does not exist, and a test checks the rendered map. A small race remains if another process takes the port between steps 4 and 6.
 
-After the reload, HAPM checks that the old workers are stopping. If the system blocks the signal for that, HAPM closes their ports through the master socket, so that no visitor gets the old config, and ends each one when its last connection is done. If that fails too, the change stays saved and the UI shows a warning.
+After the reload, HAPM checks that the old workers are stopping. If the system blocks the signal for that, HAPM closes their ports through the master socket, so that no visitor gets the old config, and ends each one when its last connection is done. A closed port stays in use until then, so a change that needs it back ends the old worker at once, open connections included. If that fails too, the change stays saved and the UI shows a warning.
 
 If the app crashes between steps 6 and 7, HAProxy runs a config the database does not have. The startup comparison corrects that by reapplying the database state.
 
@@ -198,6 +198,8 @@ Until step 3, a failure changes nothing. Step 4 can be interrupted and starts ov
 ## API
 
 REST and JSON under `/api/v1`, described in [openapi.yaml](../internal/api/openapi.yaml), which will also generate the UI's client. The UI uses only this API. Writes go through the apply pipeline synchronously and return either the new state or the reason it was rejected.
+
+Every change makes a new revision, which `GET /apps` and changes return in the `HAPM-Revision` header. The UI sends the revision that it shows with each change, and HAPM refuses it if that is not the current one. Without this, a page that has not heard of a new backend would remove it again when it saves the balancing type.
 
 ## Security
 

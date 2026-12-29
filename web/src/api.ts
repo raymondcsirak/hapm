@@ -7,8 +7,12 @@ export type Server = Schemas["Server"];
 export type Host = Schemas["Host"];
 export type HostInput = Schemas["HostInput"];
 export type BackendInput = Schemas["Backend"];
-export type BackendStatus = Schemas["BackendStatus"];
-export type ServerStatus = BackendStatus["servers"][number];
+export type Balance = Backend["balance"];
+/** An app as it is saved. The map shows an App, which has more. */
+export type SavedApp = Omit<Schemas["App"], "backends"> & { backends: Backend[] };
+export type Status = Awaited<ReturnType<typeof api.status>>;
+/** How to prove a domain to Let's Encrypt. */
+export type Check = { challenge: Schemas["Challenge"]; dns_credential_id?: number };
 export type Certificate = Schemas["Certificate"];
 export type DNSAccount = Schemas["DNSCredential"];
 export type DNSProvider = Schemas["DNSProvider"];
@@ -16,7 +20,6 @@ type Body<P extends keyof paths> = paths[P] extends { post: { requestBody: { con
 export type AccessList = Schemas["AccessList"];
 export type Redirect = Required<Schemas["Redirect"]>;
 export type Service = Schemas["Service"];
-export type Series = Schemas["Series"];
 export type TrafficData = Awaited<ReturnType<typeof api.traffic>>;
 export type User = Schemas["User"];
 export type Activity = Schemas["Activity"];
@@ -32,6 +35,19 @@ export class ApiError extends Error {
 }
 
 const client = createClient<paths>({ baseUrl: "/api/v1" });
+
+/** The revision that this page shows. A change is refused if there was another one since. */
+let revision = "";
+export const getRevision = () => Number(revision);
+const REVISION = "HAPM-Revision";
+client.use({
+  onRequest({ request }) {
+    if (request.method !== "GET" && revision) request.headers.set(REVISION, revision);
+  },
+  onResponse({ request, response }) {
+    if (request.method !== "GET") revision = response.headers.get(REVISION) ?? revision;
+  },
+});
 
 async function unwrap<T>(request: Promise<{ data?: T; error?: { error: string }; response: Response }>): Promise<T> {
   let result;
@@ -77,25 +93,37 @@ export const api = {
     );
   },
 
-  hosts: () => unwrap(client.GET("/hosts")),
+  /** Call show once the page shows these apps. */
+  apps: async () => {
+    const request = client.GET("/apps");
+    const apps = (await unwrap(request)) as SavedApp[];
+    const { response } = await request;
+    return { apps, show: () => void (revision = response.headers.get(REVISION) ?? "") };
+  },
+  saveApp: (name: string, icon: string, appId?: number) =>
+    appId
+      ? unwrap(client.PUT("/apps/{id}", { ...id(appId), body: { name, icon } }))
+      : unwrap(client.POST("/apps", { body: { name, icon } })),
+  deleteApp: (appId: number) => unwrap(client.DELETE("/apps/{id}", id(appId))),
+  saveLayout: (appId: number, layout: SavedApp["layout"]) => unwrap(client.PUT("/apps/{id}/layout", { ...id(appId), body: layout })),
+
   saveHost: (host: HostInput, hostId?: number) =>
     hostId
       ? unwrap(client.PUT("/hosts/{id}", { ...id(hostId), body: host }))
       : unwrap(client.POST("/hosts", { body: host })),
   deleteHost: (hostId: number) => unwrap(client.DELETE("/hosts/{id}", id(hostId))),
 
-  backends: () => unwrap(client.GET("/backends")) as Promise<Backend[]>,
   saveBackend: (backend: BackendInput, backendId?: number) =>
     backendId
       ? unwrap(client.PUT("/backends/{id}", { ...id(backendId), body: backend }))
       : unwrap(client.POST("/backends", { body: backend })),
   deleteBackend: (backendId: number) => unwrap(client.DELETE("/backends/{id}", id(backendId))),
 
-  services: () => unwrap(client.GET("/services")),
-  saveService: (body: Body<"/services">, serviceId?: number) =>
-    serviceId
-      ? unwrap(client.PUT("/services/{id}", { ...id(serviceId), body }))
-      : unwrap(client.POST("/services", { body })),
+  /** Port 0 stands for none. */
+  saveService: ({ port, ...rest }: Body<"/services">, serviceId?: number) => {
+    const body = port ? { ...rest, port } : rest;
+    return serviceId ? unwrap(client.PUT("/services/{id}", { ...id(serviceId), body })) : unwrap(client.POST("/services", { body }));
+  },
   deleteService: (serviceId: number) => unwrap(client.DELETE("/services/{id}", id(serviceId))),
 
   accessLists: () => unwrap(client.GET("/access-lists")),
@@ -126,5 +154,6 @@ export const api = {
   status: () => unwrap(client.GET("/status")),
   traffic: () => unwrap(client.GET("/traffic")),
   applies: () => unwrap(client.GET("/applies")),
+  undo: (applyId: number) => unwrap(client.POST("/applies/{id}/undo", id(applyId))),
   rollback: (applyId: number) => unwrap(client.POST("/applies/{id}/rollback", id(applyId))),
 };

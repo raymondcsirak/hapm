@@ -6,12 +6,12 @@ import { ErrorText, Field, Logo, useAction } from "./ui";
 function Gate({ title, children, after, onSubmit }: { title: string; children: ReactNode; after?: ReactNode; onSubmit: (e: FormEvent) => void }) {
   return (
     <main className="gate">
-      <form onSubmit={onSubmit}>
-        <Logo />
+      <form className="glass" onSubmit={onSubmit}>
+        <Logo size={44} />
         <h1>{title}</h1>
         {children}
       </form>
-      {after}
+      {after && <div className="glass">{after}</div>}
     </main>
   );
 }

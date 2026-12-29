@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -36,6 +37,8 @@ type caller struct {
 	t    *testing.T
 	url  string
 	http *http.Client
+	// revision is the last one that an answer showed.
+	revision string
 }
 
 func newCaller(t *testing.T, s *Server) *caller {
@@ -46,7 +49,7 @@ func newCaller(t *testing.T, s *Server) *caller {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &caller{t, srv.URL + "/api/v1", &http.Client{Jar: jar, Timeout: 30 * time.Second}}
+	return &caller{t, srv.URL + "/api/v1", &http.Client{Jar: jar, Timeout: 30 * time.Second}, ""}
 }
 
 func (c *caller) do(want int, method, path, body string, headers ...string) string {
@@ -63,6 +66,7 @@ func (c *caller) do(want int, method, path, body string, headers ...string) stri
 		c.t.Fatal(err)
 	}
 	defer res.Body.Close()
+	c.revision = cmp.Or(res.Header.Get(revisionHeader), c.revision)
 	out, _ := io.ReadAll(res.Body)
 	if res.StatusCode != want {
 		c.t.Errorf("%s %s: got %d %s, want %d", method, path, res.StatusCode, out, want)
@@ -144,6 +148,28 @@ func TestEveryRouteNeedsLoginAndIsDocumented(t *testing.T) {
 	}
 }
 
+var nextPort = 20000
+
+// freePorts returns the first of three free ports in a row. The system gives
+// ports from 32768 up to outgoing connections, so it stays below them.
+func freePorts() int {
+	for {
+		first, free := nextPort, true
+		nextPort += 3
+		for port := first; port < nextPort; port++ {
+			l, err := net.Listen("tcp4", fmt.Sprintf(":%d", port))
+			if err != nil {
+				free = false
+				continue
+			}
+			l.Close()
+		}
+		if free {
+			return first
+		}
+	}
+}
+
 // startHAProxy runs a real HAProxy. Like the pipeline tests, it needs
 // /run/hapm, so it cannot run at the same time as they do.
 func startHAProxy(t *testing.T) (*apply.Pipeline, int) {
@@ -158,12 +184,7 @@ func startHAProxy(t *testing.T) (*apply.Pipeline, int) {
 	if err := os.MkdirAll("/run/hapm", 0o700); err != nil {
 		t.Fatal(err)
 	}
-	l, err := net.Listen("tcp4", ":0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
+	port := freePorts()
 	dir := t.TempDir()
 	p := &apply.Pipeline{Dir: dir, HAProxy: bin, MasterSocket: filepath.Join(dir, "m.sock"), StatsSocket: "/run/hapm/haproxy.sock"}
 	if err := p.Init(t.Context(), config.State{HTTPPort: port, HTTPSPort: port + 1}); err != nil {
@@ -407,6 +428,19 @@ func TestApps(t *testing.T) {
 	if strings.Join(actions, "\n") != strings.Join(want, "\n") {
 		t.Errorf("history: got\n%s\nwant\n%s", strings.Join(actions, "\n"), strings.Join(want, "\n"))
 	}
+
+	// A change that is based on an old state is refused.
+	c.do(200, "GET", "/apps", "")
+	old := c.revision
+	c.do(200, "PUT", "/apps/3", `{"name": "One"}`, revisionHeader, old)
+	if c.revision == old {
+		t.Error("the answer does not show the new revision")
+	}
+	has("/status", `"revision":`+c.revision)
+	c.do(409, "PUT", "/apps/3", `{"name": "Two"}`, revisionHeader, old)
+	has("/apps", `"name":"One"`)
+	c.do(204, "POST", "/applies/"+c.revision+"/undo", "")
+	c.do(204, "DELETE", "/apps/3", "", revisionHeader, c.revision)
 }
 
 func TestDescribe(t *testing.T) {
@@ -438,7 +472,7 @@ func TestDescribe(t *testing.T) {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	}
-	backend("Balance a.test by source", func(b *config.Backend) { b.Balance = "source" })
+	backend("Balance a.test by client address", func(b *config.Backend) { b.Balance = "source" })
 	backend("Remove a:1 from a.test", func(b *config.Backend) { b.Servers = b.Servers[1:] })
 	backend("Drain [::1]:2", func(b *config.Backend) { b.Servers[1].State = "drain" })
 	backend("Set the weight of a:1 to 5", func(b *config.Backend) { b.Servers[0].Weight = 5 })

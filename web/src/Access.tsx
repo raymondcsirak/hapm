@@ -1,25 +1,27 @@
 import { useState } from "react";
-import type { Data } from "./App";
 import { api, type AccessList } from "./api";
-import { Check, Dialog, Field } from "./ui";
+import { reload, useStore } from "./store";
+import { Dialog, Field, Switch } from "./ui";
 
-export function Access({ accessLists, hosts, services, reload }: Data) {
+export function Access() {
+  const { apps, accessLists } = useStore();
+  const [hosts, services] = [apps.flatMap((a) => a.hosts), apps.flatMap((a) => a.services)];
   const [editing, setEditing] = useState<AccessList | "new">();
   const [deleting, setDeleting] = useState<AccessList>();
   return (
     <>
-      <div className="title">
+      <div className="title top">
         <h1>Access lists</h1>
         <button className="primary" onClick={() => setEditing("new")}>
           Add access list
         </button>
       </div>
       {accessLists.length === 0 && (
-        <p className="empty">
-          An access list limits who can open a host or use a TCP service: by address, such as only your own network, or with a password.
+        <p className="glass block empty">
+          An access list limits who can use a web address or a TCP port: by network address, such as only your own network, or with a password.
         </p>
       )}
-      <ul className="routes two">
+      <ul className="glass block rows">
         {accessLists.map((list) => {
           const users = [
             ...hosts.filter((h) => h.access_list_id === list.id).map((h) => h.domains[0]),
@@ -49,7 +51,7 @@ export function Access({ accessLists, hosts, services, reload }: Data) {
           );
         })}
       </ul>
-      {editing && <AccessDialog list={editing === "new" ? undefined : editing} onClose={() => setEditing(undefined)} reload={reload} />}
+      {editing && <AccessDialog list={editing === "new" ? undefined : editing} onClose={() => setEditing(undefined)} />}
       {deleting && (
         <Dialog
           title={`Delete ${deleting.name}?`}
@@ -85,7 +87,7 @@ function describe({ rules, users, skip_password }: Pick<AccessList, "rules" | "u
 let lastKey = 0;
 type Row<T> = T & { key: number };
 
-function AccessDialog({ list, onClose, reload }: { list?: AccessList; onClose: () => void; reload: Data["reload"] }) {
+function AccessDialog({ list, onClose }: { list?: AccessList; onClose: () => void }) {
   const [name, setName] = useState(list?.name ?? "");
   const [rules, setRules] = useState<Row<AccessList["rules"][number]>[]>(() => (list?.rules ?? []).map((r) => ({ ...r, key: ++lastKey })));
   const [users, setUsers] = useState<Row<{ name: string; password: string; old: boolean }>[]>(() =>
@@ -151,7 +153,7 @@ function AccessDialog({ list, onClose, reload }: { list?: AccessList; onClose: (
       </fieldset>
       <fieldset>
         <legend>Users</legend>
-        <p className="hint">The browser asks for a name and password. Use this with HTTPS, or others on the network can read them. TCP services cannot ask.</p>
+        <p className="hint">The browser asks for a name and password. Use this with HTTPS, or others on the network can read them. TCP ports cannot ask.</p>
         {users.map((user, i) => (
           <div className="pair even" key={user.key}>
             <input
@@ -185,7 +187,7 @@ function AccessDialog({ list, onClose, reload }: { list?: AccessList; onClose: (
         </button>
       </fieldset>
       {canSkip && (
-        <Check
+        <Switch
           label="Allowed addresses need no password"
           hint="Everyone else gets in with one. Good for a service that you also use away from home."
           checked={skip}
@@ -194,23 +196,5 @@ function AccessDialog({ list, onClose, reload }: { list?: AccessList; onClose: (
       )}
       {(rules.length > 0 || users.length > 0) && <p role="status">{describe(result)}</p>}
     </Dialog>
-  );
-}
-
-/** Chooses the access list of a host or service. */
-export function AccessField({ lists, value, onChange, tcp }: { lists: AccessList[]; value: number; onChange: (id: number) => void; tcp?: boolean }) {
-  return (
-    <Field label="Who can use it" hint={lists.length === 0 && "To limit this, add an access list first."}>
-      {(p) => (
-        <select {...p} value={value} onChange={(e) => onChange(Number(e.target.value))}>
-          <option value={0}>Everyone</option>
-          {lists.map((l) => (
-            <option key={l.id} value={l.id} disabled={tcp && l.users.length > 0}>
-              {l.name}
-            </option>
-          ))}
-        </select>
-      )}
-    </Field>
   );
 }

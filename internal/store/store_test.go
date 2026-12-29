@@ -62,7 +62,7 @@ func TestStateSurvivesReopen(t *testing.T) {
 	s.Close()
 
 	s = open(t, path)
-	want := config.State{HTTPPort: 80, HTTPSPort: 443, NextAppID: 2, NextBackendID: 2, NextHostID: 2, NextServiceID: 1, NextAccessListID: 1, AccessLists: []config.AccessList{}, NextCertificateID: 1, Certificates: []config.Certificate{},
+	want := config.State{HTTPPort: 80, HTTPSPort: 443, Revision: 1, NextAppID: 2, NextBackendID: 2, NextHostID: 2, NextServiceID: 1, NextAccessListID: 1, AccessLists: []config.AccessList{}, NextCertificateID: 1, Certificates: []config.Certificate{},
 		Apps:     []config.App{{ID: 1, Name: "one"}},
 		Backends: []config.Backend{{ID: 1, AppID: 1, Name: "one", Balance: "roundrobin", Servers: []config.Server{{Address: "app", Port: 80, Weight: 1, State: "active"}, {Address: "10.0.0.1", Port: 81, Weight: 9, State: "active"}}}},
 		Hosts:    []config.ProxyHost{{ID: 1, AppID: 1, Enabled: true, Domains: []string{"one.test", "a.one.test"}, BackendID: 1}}, Services: []config.Service{}}
