@@ -20,6 +20,11 @@
 | 14 | Traffic history stays in memory | Proposed |
 | 15 | The advanced field is an allowlist, per backend | Proposed |
 | 16 | Cheap hashes for access list passwords | Proposed |
+| 17 | Backups are always encrypted | Proposed |
+| 18 | All users are equal | Proposed |
+| 19 | Releases are built from tags, on both architectures | Proposed |
+| 20 | Everything belongs to an app | Agreed |
+| 21 | Changes go live at once, with undo | Agreed |
 
 ### 2. The database owns the config
 
@@ -55,7 +60,7 @@ It fits a proxy best: any port can be opened without touching the container, and
 
 ### 10. Backends are separate from hosts
 
-Hosts link to a backend instead of each having its own servers. One set of servers can then serve several domains and TCP services, and is changed in one place. Nginx Proxy Manager has a single form for both, so the host form can create both together.
+Hosts link to a backend instead of each having its own servers. One set of servers can then serve several domains and TCP services, and is changed in one place.
 
 ### 11. SQLite through a pure Go driver
 
@@ -92,6 +97,16 @@ Someone who can add a host can already redirect any traffic, so a role below adm
 ### 19. Releases are built from tags, on both architectures
 
 A `v*` tag runs the tests and pushes the image to GitHub's registry. Each architecture is built and tested on its own machine, because emulation is slow and hides real differences.
+
+### 20. Everything belongs to an app
+
+An app, such as "Nextcloud", owns its hosts, TCP services and backends. Lists by type, like those of Nginx Proxy Manager, scatter what belongs together. Nothing is shared between apps, so a change to one cannot surprise another. The cost is that two apps on the same servers need the same backend twice. Certificates and access lists stay outside, because sharing them is their purpose.
+
+A host or TCP service does not need a backend. The user puts a frontend on the map first and connects it later, and must be able to cut the connection. HAProxy does not get to know it until then, so its visitors see the same 404 as for an unknown domain, and its port stays closed.
+
+### 21. Changes go live at once, with undo
+
+There is no "apply" button, because a state that is saved but not live is one more thing to understand and to forget. Instead, the last change can be taken back, and then the one before it. Undo restores the snapshot from before a change, through the same pipeline as every change. Certificates and access lists are not in snapshots, so undo passes over changes to them.
 
 ## Open questions
 

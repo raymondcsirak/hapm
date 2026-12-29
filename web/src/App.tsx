@@ -84,7 +84,7 @@ function Main({ username, version, onSessionLost }: { username: string; version:
     try {
       const [status, certificates, warnings] = await Promise.all([api.status(), api.certificates(), api.warnings()]);
       setWarnings(warnings);
-      setStatus(status);
+      setStatus(status.backends);
       setCertificates(certificates);
       setError("");
     } catch (e) {

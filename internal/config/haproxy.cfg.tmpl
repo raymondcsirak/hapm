@@ -128,7 +128,7 @@ backend {{backend .ID}}
     server {{server $i}} {{address $s}} {{options $s}}{{$.TLSOptions $b.ID $s}}{{if $b.Sticky}} cookie {{cookie $s}}{{end}}{{if index $.Unresolved $s.Address}} init-addr none{{end}}
 {{- end}}
 {{end}}
-{{- range $t := .Services}}{{if .Enabled}}
+{{- range $t := .Services}}{{if .Live}}
 {{- if .Port}}
 frontend fe_tcp_{{.ID}}
     mode tcp

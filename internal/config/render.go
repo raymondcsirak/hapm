@@ -52,7 +52,7 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 	used := map[int]bool{}
 	var redirects []redirect
 	for _, h := range s.Hosts {
-		if !h.Enabled {
+		if !h.Live() {
 			continue
 		}
 		key := HostKey(h.ID)
@@ -101,7 +101,7 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 	}
 	passthrough := false
 	for _, t := range s.Services {
-		if !t.Enabled {
+		if !t.Live() {
 			continue
 		}
 		for _, d := range t.Domains {
@@ -156,13 +156,13 @@ func (s State) Ports() []int {
 	ports := []int{s.HTTPPort}
 	issued, https := s.issued(), false
 	for _, h := range s.Hosts {
-		https = https || h.Enabled && issued[h.CertificateID]
+		https = https || h.Live() && issued[h.CertificateID]
 	}
 	for _, t := range s.Services {
-		if t.Enabled && t.Port != 0 {
+		if t.Live() && t.Port != 0 {
 			ports = append(ports, t.Port)
 		}
-		https = https || t.Enabled && len(t.Domains) > 0
+		https = https || t.Live() && len(t.Domains) > 0
 	}
 	if https {
 		ports = append(ports, s.HTTPSPort)

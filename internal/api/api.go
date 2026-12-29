@@ -3,6 +3,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -78,6 +79,11 @@ func (s *Server) routes() []route {
 		{"POST /logout", s.logout, false},
 		{"GET /me", s.me, false},
 		{"PUT /password", s.changePassword, false},
+		{"GET /apps", s.listApps, false},
+		{"POST /apps", s.createApp, false},
+		{"PUT /apps/{id}", s.updateApp, false},
+		{"DELETE /apps/{id}", s.deleteApp, false},
+		{"PUT /apps/{id}/layout", s.setLayout, false},
 		{"GET /backends", s.listBackends, false},
 		{"POST /backends", s.createBackend, false},
 		{"PUT /backends/{id}", s.updateBackend, false},
@@ -116,6 +122,7 @@ func (s *Server) routes() []route {
 		{"POST /restore", s.restore, true},
 		{"GET /applies", s.applies, false},
 		{"POST /applies/{id}/rollback", s.rollback, false},
+		{"POST /applies/{id}/undo", s.undo, false},
 	}
 }
 
@@ -227,6 +234,8 @@ func sendError(w http.ResponseWriter, r *http.Request, err error) {
 		status = http.StatusUnprocessableEntity
 	case errors.Is(err, store.ErrNotFound):
 		status = http.StatusNotFound
+	case errors.Is(err, store.ErrNothingToUndo):
+		status = http.StatusConflict
 	default:
 		log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
 	}
@@ -405,8 +414,13 @@ func (s *Server) createBackend(_ http.ResponseWriter, r *http.Request) (any, err
 	var state *config.State
 	err := s.change(r, func(st *config.State) (string, error) {
 		state = st
+		b.AppID = joinApp(st, b.AppID, 0, 0, cmp.Or(b.Name, "App"))
 		st.AddBackend(b)
-		return fmt.Sprintf("Create backend %q", b.Name), nil
+		i, err := findApp(st, b.AppID)
+		if err != nil {
+			return "", fail(http.StatusUnprocessableEntity, "app %d does not exist", b.AppID)
+		}
+		return describeServers(cmp.Or(b.Name, st.Apps[i].Name), nil, b.Servers), nil
 	})
 	if err != nil {
 		return nil, err
@@ -430,9 +444,15 @@ func (s *Server) updateBackend(_ http.ResponseWriter, r *http.Request) (any, err
 		if err != nil {
 			return "", err
 		}
+		old := st.Backends[i]
+		b.AppID = joinApp(st, b.AppID, old.AppID, 0, "")
+		if b.Name == "" {
+			b.Name = old.Name
+		}
 		st.Backends[i] = b
+		st.Normalize() // to compare it with the old one
 		saved = &st.Backends[i]
-		return fmt.Sprintf("Update backend %q", b.Name), nil
+		return describeBackend(st, old, *saved), nil
 	})
 	return saved, err
 }
@@ -447,23 +467,10 @@ func (s *Server) deleteBackend(_ http.ResponseWriter, r *http.Request) (any, err
 		if err != nil {
 			return "", err
 		}
-		name := st.Backends[i].Name
-		var users []string
-		for _, h := range st.Hosts {
-			if h.BackendID == id {
-				users = append(users, h.Domains...)
-			}
-		}
-		for _, t := range st.Services {
-			if t.BackendID == id {
-				users = append(users, t.Name)
-			}
-		}
-		if len(users) > 0 {
-			return "", fail(http.StatusConflict, "backend %q is still used by %s", name, strings.Join(users, ", "))
-		}
-		st.Backends = slices.Delete(st.Backends, i, i+1)
-		return fmt.Sprintf("Delete backend %q", name), nil
+		b := st.Backends[i]
+		action := describeServers(frontends(st, b), b.Servers, nil)
+		st.RemoveBackend(id)
+		return action, nil
 	})
 }
 
@@ -502,8 +509,8 @@ func decodeHost(r *http.Request) (hostRequest, error) {
 			targets++
 		}
 	}
-	if targets != 1 {
-		return h, fail(http.StatusUnprocessableEntity, "a host needs one of backend_id, a new backend or a redirect")
+	if targets > 1 {
+		return h, fail(http.StatusUnprocessableEntity, "a host can have only one of backend_id, a new backend and a redirect")
 	}
 	if h.Certificate != nil && h.CertificateID != 0 {
 		return h, fail(http.StatusUnprocessableEntity, "a host cannot have both certificate_id and a new certificate")
@@ -512,8 +519,14 @@ func decodeHost(r *http.Request) (hostRequest, error) {
 }
 
 // link adds the new objects, if there are any, and returns the host with their IDs.
-func (h hostRequest) link(st *config.State) config.ProxyHost {
+func (h hostRequest) link(st *config.State, currentApp int) config.ProxyHost {
+	name := strings.Join(h.Domains, ", ")
 	if h.Backend != nil {
+		name = cmp.Or(h.Backend.Name, name)
+	}
+	h.AppID = joinApp(st, h.AppID, currentApp, h.BackendID, name)
+	if h.Backend != nil {
+		h.Backend.AppID = h.AppID
 		h.BackendID = st.AddBackend(*h.Backend)
 	}
 	if h.Certificate != nil {
@@ -531,8 +544,8 @@ func (s *Server) createHost(_ http.ResponseWriter, r *http.Request) (any, error)
 	var state *config.State
 	err = s.change(r, func(st *config.State) (string, error) {
 		state = st
-		st.AddHost(h.link(st))
-		return "Create host " + strings.Join(h.Domains, ", "), nil
+		st.AddHost(h.link(st, 0))
+		return "Add " + hostTitle(h.ProxyHost), nil
 	})
 	if err != nil {
 		return nil, err
@@ -557,13 +570,11 @@ func (s *Server) updateHost(_ http.ResponseWriter, r *http.Request) (any, error)
 		if err != nil {
 			return "", err
 		}
-		action := "Update host "
-		if h.Enabled != st.Hosts[i].Enabled {
-			action = map[bool]string{true: "Turn on host ", false: "Turn off host "}[h.Enabled]
-		}
-		st.Hosts[i] = h.link(st)
+		old := st.Hosts[i]
+		st.Hosts[i] = h.link(st, old.AppID)
+		st.Normalize() // to compare it with the old one
 		saved = &st.Hosts[i]
-		return action + strings.Join(h.Domains, ", "), nil
+		return describeHost(st, old, *saved), nil
 	})
 	if err != nil {
 		return nil, err
@@ -582,9 +593,9 @@ func (s *Server) deleteHost(_ http.ResponseWriter, r *http.Request) (any, error)
 		if err != nil {
 			return "", err
 		}
-		domains := st.Hosts[i].Domains
+		action := "Remove " + hostTitle(st.Hosts[i])
 		st.Hosts = slices.Delete(st.Hosts, i, i+1)
-		return "Delete host " + strings.Join(domains, ", "), nil
+		return action, nil
 	})
 }
 
@@ -610,6 +621,14 @@ type serverStatus struct {
 	apply.ServerStatus
 }
 
+// counted is how much a host or TCP service did since the last change.
+type counted struct {
+	ID       int   `json:"id"`
+	Requests int64 `json:"requests"`
+	Errors   int64 `json:"errors"`
+	Bytes    int64 `json:"bytes"`
+}
+
 func (s *Server) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 	state, err := s.Store.State(r.Context())
 	if err != nil {
@@ -618,6 +637,21 @@ func (s *Server) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 	live, err := s.Pipeline.Status(r.Context())
 	if err != nil {
 		return nil, err
+	}
+	worker, traffic, err := s.Pipeline.Traffic(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	count := func(id int, key string) counted {
+		c := traffic[key]
+		return counted{id, c.Requests, c.Errors, c.Bytes}
+	}
+	hosts, services := []counted{}, []counted{}
+	for _, h := range state.Hosts {
+		hosts = append(hosts, count(h.ID, config.HostKey(h.ID)))
+	}
+	for _, t := range state.Services {
+		services = append(services, count(t.ID, config.ServiceName(t.ID)))
 	}
 	result := []backendStatus{}
 	for _, b := range state.Backends {
@@ -629,14 +663,16 @@ func (s *Server) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 			}
 			for _, t := range state.Services {
 				if t.BackendID == b.ID {
-					st.Sessions += live[config.ServiceName(t.ID)+"/"+config.ServerName(i)].Sessions
+					own := live[config.ServiceName(t.ID)+"/"+config.ServerName(i)]
+					st.Sessions += own.Sessions
+					st.Counters = st.Counters.Add(own.Counters)
 				}
 			}
 			bs.Servers = append(bs.Servers, serverStatus{srv.Address, srv.Port, st})
 		}
 		result = append(result, bs)
 		for _, t := range state.Services {
-			if t.BackendID != b.ID || !t.Enabled {
+			if t.BackendID != b.ID || !t.Live() {
 				continue
 			}
 			ts := backendStatus{BackendID: b.ID, ServiceID: t.ID}
@@ -650,7 +686,7 @@ func (s *Server) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 			result = append(result, ts)
 		}
 	}
-	return result, nil
+	return map[string]any{"worker": worker, "backends": result, "hosts": hosts, "services": services}, nil
 }
 
 // warnings are problems that the user has to solve outside HAPM.
@@ -677,7 +713,15 @@ func (s *Server) rollback(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	return nil, s.change(r, func(st *config.State) (string, error) {
-		st.Hosts, st.Backends, st.Services = snapshot.Hosts, snapshot.Backends, snapshot.Services
+		st.Restore(snapshot)
 		return fmt.Sprintf("Roll back to change %d", id), nil
 	})
+}
+
+func (s *Server) undo(_ http.ResponseWriter, r *http.Request) (any, error) {
+	id, err := pathID(r)
+	if err != nil {
+		return nil, err
+	}
+	return nil, s.Store.Undo(r.Context(), username(r), id, s.Pipeline.Apply)
 }

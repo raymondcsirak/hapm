@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"net/http"
 	"slices"
 
@@ -25,31 +24,35 @@ func (s *Server) saveService(r *http.Request, id int) (any, error) {
 	if err := decode(r, &t); err != nil {
 		return nil, err
 	}
-	if (t.Backend == nil) == (t.BackendID == 0) {
-		return nil, fail(http.StatusUnprocessableEntity, "a service needs either backend_id or a new backend")
+	if t.Backend != nil && t.BackendID != 0 {
+		return nil, fail(http.StatusUnprocessableEntity, "a service cannot have both backend_id and a new backend")
 	}
 	t.ID = id
 	var saved *config.Service
 	err := s.change(r, func(st *config.State) (string, error) {
+		var old config.Service
+		i := len(st.Services)
+		if id != 0 {
+			var err error
+			if i, err = findService(st, id); err != nil {
+				return "", err
+			}
+			old = st.Services[i]
+		}
+		t.AppID = joinApp(st, t.AppID, old.AppID, t.BackendID, t.Name)
 		if t.Backend != nil {
+			t.Backend.AppID = t.AppID
 			t.BackendID = st.AddBackend(*t.Backend)
 		}
 		if id == 0 {
 			st.AddService(t.Service)
-			saved = &st.Services[len(st.Services)-1]
-			return fmt.Sprintf("Create service %q", t.Name), nil
-		}
-		i, err := findService(st, id)
-		if err != nil {
-			return "", err
-		}
-		action := "Update"
-		if t.Enabled != st.Services[i].Enabled {
-			action = map[bool]string{true: "Turn on", false: "Turn off"}[t.Enabled]
+			saved = &st.Services[i]
+			return "Add " + serviceTitle(t.Service), nil
 		}
 		st.Services[i] = t.Service
+		st.Normalize() // to compare it with the old one
 		saved = &st.Services[i]
-		return fmt.Sprintf("%s service %q", action, t.Name), nil
+		return describeService(st, old, *saved), nil
 	})
 	if err != nil {
 		return nil, err
@@ -79,9 +82,9 @@ func (s *Server) deleteService(_ http.ResponseWriter, r *http.Request) (any, err
 		if err != nil {
 			return "", err
 		}
-		name := st.Services[i].Name
+		action := "Remove " + serviceTitle(st.Services[i])
 		st.Services = slices.Delete(st.Services, i, i+1)
-		return fmt.Sprintf("Delete service %q", name), nil
+		return action, nil
 	})
 }
 

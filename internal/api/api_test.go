@@ -247,7 +247,6 @@ func TestHostsAndBackends(t *testing.T) {
 	// Refused changes have no effect.
 	c.do(422, "POST", "/hosts", `{"domains": ["one.test"], "backend_id": 1}`)
 	c.do(422, "POST", "/hosts", `{"domains": ["three.test"], "backend_id": 9}`)
-	c.do(422, "POST", "/hosts", `{"domains": ["three.test"]}`)
 	c.do(422, "POST", "/hosts", `{"domains": ["one.test"], "backend": `+backend("Orphan", blue)+`}`)
 	if got := c.do(200, "GET", "/backends", ""); strings.Contains(got, "Orphan") {
 		t.Errorf("a refused host left its backend behind: %s", got)
@@ -255,10 +254,6 @@ func TestHostsAndBackends(t *testing.T) {
 	c.do(422, "PUT", "/backends/1", `{"name": "App", "balance": "magic", "servers": [{"address": "a", "port": 1}]}`)
 	c.do(400, "POST", "/hosts", `{"domains": ["three.test"], "backend": 1}`)
 	c.do(404, "PUT", "/hosts/9", `{"domains": ["three.test"], "backend_id": 1}`)
-	if got := c.do(409, "DELETE", "/backends/1", ""); !strings.Contains(got, "one.test") {
-		t.Errorf("the error does not say who uses the backend: %s", got)
-	}
-	serves("one.test", "green")
 
 	// A host with its own new backend, in one step.
 	c.do(200, "POST", "/hosts", `{"domains": ["three.test"], "backend": `+backend("Own", blue)+`}`)
@@ -269,13 +264,17 @@ func TestHostsAndBackends(t *testing.T) {
 	c.do(200, "PUT", "/hosts/1", `{"domains": ["one.test"], "backend_id": 1, "enabled": false}`)
 	serves("one.test", "Not found\n")
 	c.do(204, "DELETE", "/hosts/1", "")
+	c.do(204, "DELETE", "/backends/1", "") // disconnects the other host
+	serves("two.test", "Not found\n")
+	if got := c.do(200, "GET", "/hosts", ""); !strings.Contains(got, `"id":2,"app_id":1,"enabled":true,"domains":["two.test","*.two.test"],"backend_id":0`) {
+		t.Errorf("hosts: %s", got)
+	}
 	c.do(204, "DELETE", "/hosts/2", "")
-	c.do(204, "DELETE", "/backends/1", "")
 	if got := c.do(200, "GET", "/hosts", "") + c.do(200, "GET", "/backends", ""); got != "[]\n[]\n" {
 		t.Errorf("left over: %s", got)
 	}
 
-	if got := c.do(200, "GET", "/applies", ""); !strings.Contains(got, `"action":"Delete host two.test, *.two.test"`) {
+	if got := c.do(200, "GET", "/applies", ""); !strings.Contains(got, `"action":"Remove two.test, *.two.test"`) {
 		t.Errorf("the history does not name the deleted host: %s", got)
 	}
 	// Change 3 created the second host, when the backend was still blue.
@@ -286,9 +285,168 @@ func TestHostsAndBackends(t *testing.T) {
 	if got := c.do(200, "GET", "/applies", ""); !strings.Contains(got, `"action":"Roll back to change 3","error":""`) {
 		t.Errorf("rollback is not in the history: %s", got)
 	}
-	if got := c.do(200, "GET", "/status", ""); !strings.Contains(got, `"backend_id":1,"servers":[{"address":"127.0.0.1"`) {
+	if got := c.do(200, "GET", "/status", ""); !strings.Contains(got, `"backends":[{"backend_id":1,"servers":[{"address":"127.0.0.1"`) {
 		t.Errorf("status: %s", got)
 	}
+}
+
+func TestApps(t *testing.T) {
+	p, port := startHAProxy(t)
+	c := newCaller(t, newServer(t, port, p))
+	c.do(200, "POST", "/setup", setupBody)
+	serves := func(host, want string) {
+		t.Helper()
+		if got := visit(port, host); got != want {
+			t.Errorf("%s: got %q, want %q", host, got, want)
+		}
+	}
+	has := func(path, want string) {
+		t.Helper()
+		if got := c.do(200, "GET", path, ""); !strings.Contains(got, want) {
+			t.Errorf("%s has no %s: %s", path, want, got)
+		}
+	}
+	server := func(name string) string {
+		return fmt.Sprintf(`{"address": "127.0.0.1", "port": %d}`, upstream(t, name))
+	}
+	blue, green := server("blue"), server("green")
+
+	// Build an app the way the map does: a frontend, its backend, then the rest.
+	c.do(422, "POST", "/apps", `{"name": " "}`)
+	c.do(422, "POST", "/apps", `{"name": "Shop", "icon": "<svg>"}`)
+	c.do(200, "POST", "/apps", `{"name": "Shop", "icon": "cart"}`)
+	c.do(422, "POST", "/hosts", `{"app_id": 7, "domains": ["shop.test"]}`)
+	c.do(422, "POST", "/backends", `{"app_id": 7, "servers": [`+blue+`]}`)
+	c.do(200, "POST", "/hosts", `{"app_id": 1, "domains": ["shop.test"]}`)
+	serves("shop.test", "Not found\n")
+	c.do(200, "PUT", "/hosts/1", `{"domains": ["shop.test"], "backend": {"servers": [`+blue+`]}}`)
+	serves("shop.test", "blue")
+	has("/apps", `"backends":[{"id":1,"app_id":1,"name":"Shop","balance":"roundrobin"`)
+	c.do(200, "PUT", "/backends/1", `{"servers": [`+blue+`, `+green+`]}`)
+	if got := visit(port, "shop.test") + visit(port, "shop.test"); got != "bluegreen" && got != "greenblue" {
+		t.Errorf("not balanced: %s", got)
+	}
+	// An unconnected service does not open its port.
+	c.do(200, "POST", "/services", fmt.Sprintf(`{"app_id": 1, "name": "Raw", "port": %d}`, port+2))
+	if got := visit(port+2, "x"); !strings.Contains(got, "refused") {
+		t.Errorf("got %s", got)
+	}
+	c.do(200, "PUT", "/services/1", fmt.Sprintf(`{"name": "Raw", "port": %d, "backend_id": 1}`, port+2))
+	if got := visit(port+2, "x"); got != "blue" && got != "green" {
+		t.Errorf("got %s", got)
+	}
+
+	// Without an app, a host gets that of its backend, or a new one.
+	c.do(200, "POST", "/hosts", `{"domains": ["www.shop.test"], "backend_id": 1}`)
+	c.do(200, "POST", "/hosts", `{"domains": ["blog.test"], "backend": {"name": "Blog", "servers": [`+blue+`]}}`)
+	c.do(200, "POST", "/hosts", `{"domains": ["old.test"], "redirect": {"url": "https://shop.test"}}`)
+	has("/apps", `{"id":2,"name":"Blog","icon":"","hosts":[{"id":3,"app_id":2`)
+	has("/apps", `{"id":3,"name":"old.test","icon":"","hosts":[{"id":4,"app_id":3`)
+	has("/hosts", `{"id":2,"app_id":1`)
+	if got := c.do(422, "PUT", "/hosts/3", `{"domains": ["blog.test"], "backend_id": 1}`); !strings.Contains(got, "another app") {
+		t.Errorf("error: %s", got)
+	}
+
+	c.do(204, "PUT", "/apps/1/layout", `{"h1": {"x": 10.5, "y": -3}}`)
+	c.do(400, "PUT", "/apps/1/layout", `{"h1": "x"}`)
+	c.do(404, "PUT", "/apps/9/layout", `{}`)
+	has("/apps", `"layout":{"h1":{"x":10.5,"y":-3}}`)
+
+	c.do(200, "PUT", "/apps/1", `{"name": "Store", "icon": "cart"}`)
+	c.do(404, "PUT", "/apps/9", `{"name": "Store"}`)
+	c.do(204, "DELETE", "/apps/1", "")
+	c.do(404, "DELETE", "/apps/1", "")
+	serves("shop.test", "Not found\n")
+	serves("blog.test", "blue")
+
+	// Undo, twice.
+	var list []store.Apply
+	last := func() store.Apply {
+		t.Helper()
+		if err := json.Unmarshal([]byte(c.do(200, "GET", "/applies", "")), &list); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range list {
+			if a.Undo {
+				return a
+			}
+		}
+		return store.Apply{}
+	}
+	deleted := last()
+	if deleted.Action != "Delete app Store" || deleted.AppID != 1 {
+		t.Errorf("got %+v", deleted)
+	}
+	c.do(409, "POST", fmt.Sprintf("/applies/%d/undo", deleted.ID-1), "")
+	c.do(204, "POST", fmt.Sprintf("/applies/%d/undo", deleted.ID), "")
+	c.do(409, "POST", fmt.Sprintf("/applies/%d/undo", deleted.ID), "")
+	if got := visit(port, "www.shop.test"); got != "blue" && got != "green" {
+		t.Errorf("after undo: %s", got)
+	}
+	has("/apps", `"layout":{"h1":{"x":10.5,"y":-3}}`)
+	if got := last(); got.Action != "Rename Shop to Store" {
+		t.Errorf("got %+v", got)
+	} else {
+		c.do(204, "POST", fmt.Sprintf("/applies/%d/undo", got.ID), "")
+	}
+	has("/apps", `"name":"Shop"`)
+
+	visit(port, "blog.test")
+	has("/status", `"hosts":[{"id":1,"requests":`)
+	if got := c.do(200, "GET", "/status", ""); !strings.Contains(got, `{"id":3,"requests":1,"errors":0,"bytes":`) || !strings.Contains(got, `"sessions":0,"requests":1,"errors":0,`) {
+		t.Errorf("status: %s", got)
+	}
+	var actions []string
+	for _, a := range list {
+		actions = append(actions, a.Action)
+	}
+	blueName, greenName := strings.NewReplacer(`{"address": "`, "", `", "port": `, ":", "}", "").Replace(blue), strings.NewReplacer(`{"address": "`, "", `", "port": `, ":", "}", "").Replace(green)
+	raw := fmt.Sprintf("Raw (port %d)", port+2)
+	want := []string{"Undo: Delete app Store", "Delete app Store", "Rename Shop to Store", "Add old.test", "Add blog.test", "Add www.shop.test",
+		"Connect " + raw + " to 2 backends", "Add " + raw, "Add " + greenName + " to shop.test", "Connect shop.test to " + blueName, "Add shop.test", "Create app Shop"}
+	if strings.Join(actions, "\n") != strings.Join(want, "\n") {
+		t.Errorf("history: got\n%s\nwant\n%s", strings.Join(actions, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestDescribe(t *testing.T) {
+	b := config.Backend{ID: 1, Name: "App", Servers: []config.Server{{Address: "a", Port: 1, Weight: 1, State: "active"}, {Address: "::1", Port: 2, Weight: 1, State: "active"}}}
+	h := config.ProxyHost{Enabled: true, Domains: []string{"a.test"}, BackendID: 1}
+	st := &config.State{Backends: []config.Backend{b}, Hosts: []config.ProxyHost{h}}
+	host := func(want string, change func(*config.ProxyHost)) {
+		t.Helper()
+		next := h
+		change(&next)
+		if got := describeHost(st, h, next); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	host("Turn off a.test", func(h *config.ProxyHost) { h.Enabled = false })
+	host("Change a.test to b.test", func(h *config.ProxyHost) { h.Domains = []string{"b.test"} })
+	host("Disconnect a.test", func(h *config.ProxyHost) { h.BackendID = 0 })
+	host("Turn on HTTPS for a.test", func(h *config.ProxyHost) { h.CertificateID, h.ForceHTTPS = 3, true })
+	host("Force HTTPS for a.test", func(h *config.ProxyHost) { h.ForceHTTPS = true })
+	host("Change who can reach a.test", func(h *config.ProxyHost) { h.AccessListID = 1 })
+	host("Redirect a.test", func(h *config.ProxyHost) { h.BackendID, h.Redirect = 0, &config.Redirect{} })
+	host("Update a.test", func(h *config.ProxyHost) { h.Enabled, h.AccessListID = false, 1 })
+	backend := func(want string, change func(*config.Backend)) {
+		t.Helper()
+		next := b
+		next.Servers = append([]config.Server{}, b.Servers...)
+		change(&next)
+		if got := describeBackend(st, b, next); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	backend("Balance a.test by source", func(b *config.Backend) { b.Balance = "source" })
+	backend("Remove a:1 from a.test", func(b *config.Backend) { b.Servers = b.Servers[1:] })
+	backend("Drain [::1]:2", func(b *config.Backend) { b.Servers[1].State = "drain" })
+	backend("Set the weight of a:1 to 5", func(b *config.Backend) { b.Servers[0].Weight = 5 })
+	backend("Change a:1 to b:1", func(b *config.Backend) { b.Servers[0].Address = "b" })
+	backend("Use HTTPS to reach a:1", func(b *config.Backend) { b.Servers[0].TLS = true })
+	backend("Remove the backends of a.test", func(b *config.Backend) { b.Servers = nil })
+	b.Servers[0].State = "drain"
+	backend("a:1 is active again", func(b *config.Backend) { b.Servers[0].State = "active" })
 }
 
 type wakes int
@@ -600,16 +758,14 @@ func TestServicesAndMetrics(t *testing.T) {
 	}
 	backend := fmt.Sprintf(`"backend": {"name": "App \"1\"", "servers": [{"address": "127.0.0.1", "port": %d}]}`, upstream(t, "app"))
 	c.do(422, "POST", "/services", `{"name": "Web", `+backend+`}`)
+	c.do(422, "POST", "/services", body(`"backend_id": 1, `+backend))
 	c.do(422, "POST", "/services", body(`"backend_id": 5`))
 	got := c.do(200, "POST", "/services", body(backend))
-	if !strings.Contains(got, `"id":1,"enabled":true`) || !strings.Contains(got, `"domains":[]`) {
+	if !strings.Contains(got, `"id":1,"app_id":1,"enabled":true`) || !strings.Contains(got, `"domains":[]`) {
 		t.Errorf("created %s", got)
 	}
 	if got := visit(port+2, "any"); got != "app" {
 		t.Errorf("got %s", got)
-	}
-	if got := c.do(409, "DELETE", "/backends/1", ""); !strings.Contains(got, "Web") {
-		t.Errorf("the error does not say who uses the backend: %s", got)
 	}
 	// The HTTP check of the backend fails, but the service only needs the port.
 	c.do(200, "PUT", "/backends/1", strings.Replace(strings.TrimPrefix(backend, `"backend": `), `"servers"`, `"check_path": "/missing", "servers"`, 1))
@@ -633,7 +789,7 @@ func TestServicesAndMetrics(t *testing.T) {
 	if got := visit(port+2, "any"); got != "app" {
 		t.Errorf("after rolling back: %s", got)
 	}
-	if got := c.do(200, "GET", "/traffic", ""); !strings.Contains(got, `"services":[{"id":1,"requests":[]`) {
+	if got := c.do(200, "GET", "/traffic", ""); !strings.Contains(got, `"backends":[{"id":1,"requests":[],"errors":[],"bytes":[],"response":[]}],"hosts":[]`) {
 		t.Errorf("traffic: %s", got)
 	}
 

@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +56,19 @@ func sample() State {
 			{ID: 1, Enabled: true, Name: "Database", Port: 5432, BackendID: 5, AccessListID: 1},
 			{ID: 2, Enabled: true, Name: "Passed on", Domains: []string{"raw.example.com", "*.raw.example.com"}, BackendID: 8, ProxyProtocol: true},
 			{ID: 3, Enabled: false, Name: "Off", Port: 5433, BackendID: 5},
-		}}
+			{ID: 4, Enabled: true, Name: "Not connected", Port: 5434},
+		},
+		Apps: []App{{ID: 1, Name: "Everything", Icon: "cloud"}, {ID: 2, Name: "Empty"}}}
+	s.Hosts = append(s.Hosts, ProxyHost{ID: 10, Enabled: true, Domains: []string{"alone.example.com"}, CertificateID: 3})
+	for i := range s.Backends {
+		s.Backends[i].AppID = 1
+	}
+	for i := range s.Hosts {
+		s.Hosts[i].AppID = 1
+	}
+	for i := range s.Services {
+		s.Services[i].AppID = 1
+	}
 	s.Normalize()
 	return s
 }
@@ -133,6 +146,12 @@ func TestValidateRejects(t *testing.T) {
 		"duplicate backend name":            backend(func(b *Backend) { b.Name = "IPv6" }),
 		"duplicate backend id":              backend(func(b *Backend) { b.ID = 2 }),
 		"no domain":                         func(s *State) { s.Hosts[0].Domains = nil },
+		"missing app":                       func(s *State) { s.Hosts[0].AppID = 9 },
+		"backend of another app":            func(s *State) { s.Hosts[0].AppID = 2 },
+		"service of another app":            func(s *State) { s.Services[0].AppID = 2 },
+		"no app name":                       func(s *State) { s.Apps[0].Name = "" },
+		"app icon":                          func(s *State) { s.Apps[0].Icon = "<svg>" },
+		"duplicate app id":                  func(s *State) { s.Apps[1].ID = 1 },
 		"missing backend":                   func(s *State) { s.Hosts[0].BackendID = 99 },
 		"duplicate domain":                  domain("v6.example.com"),
 		"domain of disabled one":            domain("off.example.com"),
@@ -268,5 +287,54 @@ func TestAdvancedLines(t *testing.T) {
 		if lines, err := advancedLines(in); err == nil {
 			t.Errorf("%q was accepted as %q", in, lines)
 		}
+	}
+}
+
+func TestBackendNames(t *testing.T) {
+	s := State{Apps: []App{{ID: 1, Name: "Shop"}}, Backends: []Backend{{ID: 1, AppID: 1, Name: "Shop"}, {ID: 2, AppID: 1}, {ID: 3, AppID: 1}, {ID: 4}}}
+	s.Normalize()
+	if got := []string{s.Backends[1].Name, s.Backends[2].Name, s.Backends[3].Name}; strings.Join(got, ",") != "Shop 2,Shop 3,Backend" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestChangedApp(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*State)
+		want   int
+	}{
+		"nothing":     {func(*State) {}, 0},
+		"certificate": {func(s *State) { s.Certificates = nil }, 0},
+		"backend":     {func(s *State) { s.Backends[0].Balance = "source" }, 1},
+		"name":        {func(s *State) { s.Apps[1].Name = "x" }, 2},
+		"new app":     {func(s *State) { s.Apps = append(s.Apps, App{ID: 3, Name: "x"}) }, 3},
+		"deleted app": {func(s *State) { s.RemoveApp(1) }, 1},
+		"two apps":    {func(s *State) { s.Apps[0].Name, s.Apps[1].Name = "x", "y" }, 0},
+	} {
+		s := sample()
+		c.change(&s)
+		if got := ChangedApp(sample(), s); got != c.want {
+			t.Errorf("%s: got %d, want %d", name, got, c.want)
+		}
+	}
+}
+
+// Snapshots from before there were apps have none.
+func TestRestoreWithoutApps(t *testing.T) {
+	old := State{
+		Backends: []Backend{{ID: 1, Name: "Kept"}, {ID: 2, Name: "Gone since"}, {ID: 3, Name: "Kept too"}},
+		Hosts: []ProxyHost{{ID: 1, Domains: []string{"a.test"}, BackendID: 2}, {ID: 2, Domains: []string{"b.test"}, BackendID: 2},
+			{ID: 3, Domains: []string{"old.test"}, Redirect: &Redirect{}}, {ID: 4, Domains: []string{"older.test"}, Redirect: &Redirect{}}},
+		Services: []Service{{ID: 1, BackendID: 2}},
+	}
+	s := State{NextAppID: 9, Apps: []App{{ID: 5, Name: "Renamed", Icon: "cloud"}, {ID: 6, Name: "Page"}, {ID: 7, Name: "New"}},
+		Backends: []Backend{{ID: 1, AppID: 5}, {ID: 3, AppID: 5}}, Hosts: []ProxyHost{{ID: 3, AppID: 6}}}
+	s.Restore(old)
+	if want := []App{{ID: 5, Name: "Renamed", Icon: "cloud"}, {ID: 9, Name: "Gone since"}, {ID: 6, Name: "Page"}, {ID: 10, Name: "older.test"}}; !slices.Equal(s.Apps, want) {
+		t.Errorf("apps: got %+v, want %+v", s.Apps, want)
+	}
+	got := []int{s.Backends[0].AppID, s.Backends[1].AppID, s.Backends[2].AppID, s.Hosts[0].AppID, s.Hosts[1].AppID, s.Hosts[2].AppID, s.Hosts[3].AppID, s.Services[0].AppID}
+	if !slices.Equal(got, []int{5, 9, 5, 9, 9, 6, 10, 9}) {
+		t.Errorf("got %v", got)
 	}
 }

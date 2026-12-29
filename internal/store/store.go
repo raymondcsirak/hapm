@@ -34,9 +34,12 @@ var schema4 string
 //go:embed schema5.sql
 var schema5 string
 
+//go:embed schema6.sql
+var schema6 string
+
 // migrations run in order, once each. Append to the list; never edit an entry
 // that was released.
-var migrations = []string{schema, schema2, schema3, schema4, schema5}
+var migrations = []string{schema, schema2, schema3, schema4, schema5, schema6}
 
 const keepApplies = 100
 
@@ -141,10 +144,63 @@ func (s *Store) State(ctx context.Context) (config.State, error) {
 	return s.load(tx)
 }
 
-// Change edits the state. The edit is saved only if apply makes HAProxy run it;
-// apply must call commit at the end. edit returns the action for the history.
-func (s *Store) Change(ctx context.Context, username string, edit func(*config.State) (action string, err error),
-	apply func(ctx context.Context, next config.State, commit func() error) error) error {
+// Applier makes HAProxy run a state. It must call commit at the end.
+type Applier func(ctx context.Context, next config.State, commit func() error) error
+
+// Change edits the state. The edit is saved only if apply makes HAProxy run it.
+// edit returns the action for the history.
+func (s *Store) Change(ctx context.Context, username string, edit func(*config.State) (action string, err error), apply Applier) error {
+	return s.change(ctx, username, func(_ *sql.Tx, state *config.State, last *applied) (string, error) {
+		return edit(state)
+	}, apply)
+}
+
+// ErrNothingToUndo means that this is not the change that would be undone next.
+var ErrNothingToUndo = errors.New("only the last change can be undone")
+
+// Undo goes back to the state before a change, if nothing else has changed since.
+// Undoing again takes back the change before that one.
+func (s *Store) Undo(ctx context.Context, username string, id int, apply Applier) error {
+	return s.change(ctx, username, func(tx *sql.Tx, state *config.State, last *applied) (string, error) {
+		if id < 1 || last.undoID != id {
+			return "", ErrNothingToUndo
+		}
+		var action string
+		if err := tx.QueryRow("SELECT action FROM applies WHERE id = ?", id).Scan(&action); err != nil {
+			return "", ErrNothingToUndo // it is too old
+		}
+		before := applied{snapshot: `{"apps": []}`}
+		if last.undoTo != 0 {
+			if err := before.read(tx, "id = ?", last.undoTo); err != nil {
+				return "", ErrNothingToUndo
+			}
+		}
+		snapshot := s.base
+		if err := json.Unmarshal([]byte(before.snapshot), &snapshot); err != nil {
+			return "", err
+		}
+		state.Restore(snapshot)
+		*last = before
+		last.undone = true
+		return "Undo: " + action, nil
+	}, apply)
+}
+
+// applied is a change that went live.
+type applied struct {
+	id       int
+	snapshot string
+	// What undo takes back after it, and the change before that one.
+	undoID, undoTo int
+	undone         bool // the new change goes back to this one
+}
+
+func (a *applied) read(tx *sql.Tx, where string, args ...any) error {
+	return tx.QueryRow("SELECT id, state, undo_id, undo_to FROM applies WHERE state IS NOT NULL AND "+where+" ORDER BY id DESC LIMIT 1", args...).
+		Scan(&a.id, &a.snapshot, &a.undoID, &a.undoTo)
+}
+
+func (s *Store) change(ctx context.Context, username string, edit func(*sql.Tx, *config.State, *applied) (action string, err error), apply Applier) error {
 	// Once started, finish or undo the change even if the caller goes away.
 	ctx = context.WithoutCancel(ctx)
 	s.mu.Lock()
@@ -155,11 +211,19 @@ func (s *Store) Change(ctx context.Context, username string, edit func(*config.S
 		return err
 	}
 	defer tx.Rollback()
+	before, err := s.load(tx)
+	if err != nil {
+		return err
+	}
 	state, err := s.load(tx)
 	if err != nil {
 		return err
 	}
-	action, err := edit(&state)
+	var last applied
+	if err := last.read(tx, "TRUE"); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	action, err := edit(tx, &state, &last)
 	if err != nil {
 		return err
 	}
@@ -174,26 +238,53 @@ func (s *Store) Change(ctx context.Context, username string, edit func(*config.S
 	if err != nil {
 		return err
 	}
-	if err := record(ctx, tx, username, action, "", string(snapshot)); err != nil {
+	app := config.ChangedApp(before, state)
+	entry := []any{time.Now().Unix(), username, action, "", string(snapshot), app, last.undoID, last.undoTo}
+	const insert = "INSERT INTO applies (created_at, username, action, error, state, app_id, undo_id, undo_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+	result, err := tx.Exec(insert, entry...)
+	if err != nil {
+		return err
+	}
+	// A new certificate or password is not in the snapshot, so there is nothing to
+	// undo. The change before it still can be.
+	if !last.undone && string(snapshot) != last.snapshot {
+		id, err := result.LastInsertId()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec("UPDATE applies SET undo_id = id, undo_to = ? WHERE id = ?", last.id, id); err != nil {
+			return err
+		}
+	}
+	if err := prune(tx); err != nil {
 		return err
 	}
 	if err := apply(ctx, state, tx.Commit); err != nil {
 		tx.Rollback()
-		return errors.Join(err, record(ctx, s.db, username, action, err.Error(), nil))
+		_, e := s.db.Exec(insert, time.Now().Unix(), username, action, err.Error(), nil, app, 0, 0)
+		return errors.Join(err, e, prune(s.db))
 	}
 	return nil
 }
 
+func prune(db interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}) error {
+	_, err := db.Exec("DELETE FROM applies WHERE id <= (SELECT max(id) FROM applies) - ?", keepApplies)
+	return err
+}
+
 func (s *Store) load(tx *sql.Tx) (config.State, error) {
 	state := s.base
-	state.Backends, state.Hosts, state.Services = []config.Backend{}, []config.ProxyHost{}, []config.Service{}
+	state.Apps, state.Backends, state.Hosts, state.Services = []config.App{}, []config.Backend{}, []config.ProxyHost{}, []config.Service{}
 	err := tx.QueryRow(`SELECT
+		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'apps'), 0),
 		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'backends'), 0),
 		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'proxy_hosts'), 0),
 		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'services'), 0),
 		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'access_lists'), 0),
 		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'certificates'), 0)`).
-		Scan(&state.NextBackendID, &state.NextHostID, &state.NextServiceID, &state.NextAccessListID, &state.NextCertificateID)
+		Scan(&state.NextAppID, &state.NextBackendID, &state.NextHostID, &state.NextServiceID, &state.NextAccessListID, &state.NextCertificateID)
 	if err != nil {
 		return state, err
 	}
@@ -203,9 +294,18 @@ func (s *Store) load(tx *sql.Tx) (config.State, error) {
 	if state.AccessLists, err = loadAccessLists(tx); err != nil {
 		return state, err
 	}
-	err = each(tx, "SELECT id, name, balance, sticky, check_path, advanced FROM backends ORDER BY id", func(rows *sql.Rows) error {
+	err = each(tx, "SELECT id, name, icon FROM apps ORDER BY id", func(rows *sql.Rows) error {
+		var a config.App
+		err := rows.Scan(&a.ID, &a.Name, &a.Icon)
+		state.Apps = append(state.Apps, a)
+		return err
+	})
+	if err != nil {
+		return state, err
+	}
+	err = each(tx, "SELECT id, app_id, name, balance, sticky, check_path, advanced FROM backends ORDER BY id", func(rows *sql.Rows) error {
 		var b config.Backend
-		err := rows.Scan(&b.ID, &b.Name, &b.Balance, &b.Sticky, &b.CheckPath, &b.Advanced)
+		err := rows.Scan(&b.ID, &b.AppID, &b.Name, &b.Balance, &b.Sticky, &b.CheckPath, &b.Advanced)
 		state.Backends = append(state.Backends, b)
 		return err
 	})
@@ -229,10 +329,10 @@ func (s *Store) load(tx *sql.Tx) (config.State, error) {
 		return state, err
 	}
 
-	err = each(tx, "SELECT id, enabled, coalesce(backend_id, 0), coalesce(certificate_id, 0), force_https, hsts, coalesce(access_list_id, 0), redirect FROM proxy_hosts ORDER BY id", func(rows *sql.Rows) error {
+	err = each(tx, "SELECT id, app_id, enabled, coalesce(backend_id, 0), coalesce(certificate_id, 0), force_https, hsts, coalesce(access_list_id, 0), redirect FROM proxy_hosts ORDER BY id", func(rows *sql.Rows) error {
 		var h config.ProxyHost
 		var redirect *string
-		if err := rows.Scan(&h.ID, &h.Enabled, &h.BackendID, &h.CertificateID, &h.ForceHTTPS, &h.HSTS, &h.AccessListID, &redirect); err != nil {
+		if err := rows.Scan(&h.ID, &h.AppID, &h.Enabled, &h.BackendID, &h.CertificateID, &h.ForceHTTPS, &h.HSTS, &h.AccessListID, &redirect); err != nil {
 			return err
 		}
 		if redirect != nil {
@@ -246,10 +346,10 @@ func (s *Store) load(tx *sql.Tx) (config.State, error) {
 	if err != nil {
 		return state, err
 	}
-	err = each(tx, "SELECT id, enabled, name, port, domains, backend_id, proxy_protocol, coalesce(access_list_id, 0) FROM services ORDER BY id", func(rows *sql.Rows) error {
+	err = each(tx, "SELECT id, app_id, enabled, name, port, domains, coalesce(backend_id, 0), proxy_protocol, coalesce(access_list_id, 0) FROM services ORDER BY id", func(rows *sql.Rows) error {
 		var t config.Service
 		var domains string
-		if err := rows.Scan(&t.ID, &t.Enabled, &t.Name, &t.Port, &domains, &t.BackendID, &t.ProxyProtocol, &t.AccessListID); err != nil {
+		if err := rows.Scan(&t.ID, &t.AppID, &t.Enabled, &t.Name, &t.Port, &domains, &t.BackendID, &t.ProxyProtocol, &t.AccessListID); err != nil {
 			return err
 		}
 		err := json.Unmarshal([]byte(domains), &t.Domains)
@@ -301,6 +401,7 @@ func (s *Store) save(tx *sql.Tx, state config.State) error {
 	exec("DELETE FROM proxy_hosts")
 	exec("DELETE FROM services")
 	exec("DELETE FROM backends")
+	exec("DELETE FROM apps")
 	exec("DELETE FROM certificates")
 	exec("DELETE FROM access_lists")
 	for _, l := range state.AccessLists {
@@ -313,9 +414,12 @@ func (s *Store) save(tx *sql.Tx, state config.State) error {
 			err = s.saveCertificate(tx, c)
 		}
 	}
+	for _, a := range state.Apps {
+		exec("INSERT INTO apps (id, name, icon) VALUES (?, ?, ?)", a.ID, a.Name, a.Icon)
+	}
 	for _, b := range state.Backends {
-		exec("INSERT INTO backends (id, name, balance, sticky, check_path, advanced) VALUES (?, ?, ?, ?, ?, ?)",
-			b.ID, b.Name, b.Balance, b.Sticky, b.CheckPath, b.Advanced)
+		exec("INSERT INTO backends (id, app_id, name, balance, sticky, check_path, advanced) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			b.ID, b.AppID, b.Name, b.Balance, b.Sticky, b.CheckPath, b.Advanced)
 		for i, srv := range b.Servers {
 			exec("INSERT INTO servers (backend_id, position, address, port, weight, tls, tls_skip_verify, state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 				b.ID, i, srv.Address, srv.Port, srv.Weight, srv.TLS, srv.TLSSkipVerify, srv.State)
@@ -324,8 +428,8 @@ func (s *Store) save(tx *sql.Tx, state config.State) error {
 	for _, t := range state.Services {
 		domains, e := json.Marshal(t.Domains)
 		err = errors.Join(err, e)
-		exec("INSERT INTO services (id, enabled, name, port, domains, backend_id, proxy_protocol, access_list_id) VALUES (?, ?, ?, ?, ?, ?, ?, nullif(?, 0))",
-			t.ID, t.Enabled, t.Name, t.Port, string(domains), t.BackendID, t.ProxyProtocol, t.AccessListID)
+		exec("INSERT INTO services (id, app_id, enabled, name, port, domains, backend_id, proxy_protocol, access_list_id) VALUES (?, ?, ?, ?, ?, ?, nullif(?, 0), ?, nullif(?, 0))",
+			t.ID, t.AppID, t.Enabled, t.Name, t.Port, string(domains), t.BackendID, t.ProxyProtocol, t.AccessListID)
 	}
 	for _, h := range state.Hosts {
 		var redirect any
@@ -334,8 +438,8 @@ func (s *Store) save(tx *sql.Tx, state config.State) error {
 			err = errors.Join(err, e)
 			redirect = string(data)
 		}
-		exec("INSERT INTO proxy_hosts (id, enabled, backend_id, certificate_id, force_https, hsts, access_list_id, redirect) VALUES (?, ?, nullif(?, 0), nullif(?, 0), ?, ?, nullif(?, 0), ?)",
-			h.ID, h.Enabled, h.BackendID, h.CertificateID, h.ForceHTTPS, h.HSTS, h.AccessListID, redirect)
+		exec("INSERT INTO proxy_hosts (id, app_id, enabled, backend_id, certificate_id, force_https, hsts, access_list_id, redirect) VALUES (?, ?, ?, nullif(?, 0), nullif(?, 0), ?, ?, nullif(?, 0), ?)",
+			h.ID, h.AppID, h.Enabled, h.BackendID, h.CertificateID, h.ForceHTTPS, h.HSTS, h.AccessListID, redirect)
 		for i, d := range h.Domains {
 			exec("INSERT INTO domains (name, host_id, position) VALUES (?, ?, ?)", d, h.ID, i)
 		}
@@ -349,26 +453,15 @@ type Apply struct {
 	Time     time.Time `json:"time"`
 	Username string    `json:"username"`
 	Action   string    `json:"action"`
-	Error    string    `json:"error"` // empty if the change went live
-}
-
-type execer interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}
-
-func record(ctx context.Context, db execer, username, action, failure string, snapshot any) error {
-	_, err := db.ExecContext(ctx, "INSERT INTO applies (created_at, username, action, error, state) VALUES (?, ?, ?, ?, ?)",
-		time.Now().Unix(), username, action, failure, snapshot)
-	if err != nil {
-		return err
-	}
-	_, err = db.ExecContext(ctx, "DELETE FROM applies WHERE id <= (SELECT max(id) FROM applies) - ?", keepApplies)
-	return err
+	Error    string    `json:"error"`  // empty if the change went live
+	AppID    int       `json:"app_id"` // 0 if it is not about one app
+	Undo     bool      `json:"undo"`   // whether Undo works for it now
 }
 
 // Applies returns the history, newest first.
 func (s *Store) Applies(ctx context.Context) ([]Apply, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, created_at, username, action, error FROM applies ORDER BY id DESC")
+	rows, err := s.db.QueryContext(ctx, `SELECT id, created_at, username, action, error, app_id,
+		id = (SELECT undo_id FROM applies WHERE state IS NOT NULL ORDER BY id DESC LIMIT 1) FROM applies ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +470,7 @@ func (s *Store) Applies(ctx context.Context) ([]Apply, error) {
 	for rows.Next() {
 		var a Apply
 		var created int64
-		if err := rows.Scan(&a.ID, &created, &a.Username, &a.Action, &a.Error); err != nil {
+		if err := rows.Scan(&a.ID, &created, &a.Username, &a.Action, &a.Error, &a.AppID, &a.Undo); err != nil {
 			return nil, err
 		}
 		a.Time = time.Unix(created, 0).UTC()
@@ -397,4 +490,51 @@ func (s *Store) Snapshot(ctx context.Context, applyID int) (config.State, error)
 	}
 	state := s.base
 	return state, json.Unmarshal([]byte(data), &state)
+}
+
+// Position is where the user dragged a block, relative to its usual place.
+type Position struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// Layouts returns the moved blocks of every app, by the names that the UI gave them.
+func (s *Store) Layouts(ctx context.Context) (map[int]map[string]Position, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT app_id, positions FROM layouts")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	layouts := map[int]map[string]Position{}
+	for rows.Next() {
+		var id int
+		var data string
+		if err := rows.Scan(&id, &data); err != nil {
+			return nil, err
+		}
+		var positions map[string]Position
+		if err := json.Unmarshal([]byte(data), &positions); err != nil {
+			return nil, err
+		}
+		layouts[id] = positions
+	}
+	return layouts, rows.Err()
+}
+
+// SetLayout replaces the moved blocks of an app.
+func (s *Store) SetLayout(ctx context.Context, appID int, positions map[string]Position) error {
+	data, err := json.Marshal(positions)
+	if err != nil {
+		return err
+	}
+	return s.write(ctx, func(tx *sql.Tx) error {
+		var found bool
+		if err := tx.QueryRow("SELECT EXISTS (SELECT 1 FROM apps WHERE id = ?)", appID).Scan(&found); err != nil {
+			return err
+		} else if !found {
+			return ErrNotFound
+		}
+		_, err := tx.Exec("INSERT INTO layouts (app_id, positions) VALUES (?, ?) ON CONFLICT DO UPDATE SET positions = excluded.positions", appID, string(data))
+		return err
+	})
 }
