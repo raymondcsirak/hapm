@@ -211,6 +211,12 @@ test("from first run to restore", async ({ page }) => {
   await expect(block("Port 9000")).toContainText("attach a backend");
   await page.getByRole("button", { name: "Undo" }).first().click();
   await live("Undo");
+  await settings("Port 9000").click();
+  await panel.getByLabel("Sends visitors to").selectOption("one:80, two:80");
+  await live("Connect");
+  await panel.getByLabel("Sends visitors to").selectOption({ index: 2 });
+  await live("Connect");
+  await page.keyboard.press("Escape");
   expect((await visit("any", process.env.HAPM_TCP)).server).toBe("one");
 
   // A moved block stays where it was put, also after a reload.

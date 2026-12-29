@@ -23,7 +23,7 @@ export function Panel({ sheet, app, item, onClose, onRemoveServer, onRemoveFront
       </header>
       <div className="body">
         {item.type === "hub" && <Hub pool={item.pool} mixed={item.tcp} tcp={tcp} />}
-        {item.type === "front" && <FrontForm front={item.front} onRemove={() => onRemoveFront(item.front)} />}
+        {item.type === "front" && <FrontForm app={app} front={item.front} onRemove={() => onRemoveFront(item.front)} />}
         {item.type === "server" && <ServerForm pool={item.pool} server={item.server} tcp={tcp} onRemove={() => onRemoveServer(item.pool, item.server)} />}
       </div>
     </aside>
@@ -73,7 +73,7 @@ function HTTPFields({ pool }: { pool: Pool }) {
   );
 }
 
-function FrontForm({ front: f, onRemove }: { front: Front; onRemove: () => void }) {
+function FrontForm({ app, front: f, onRemove }: { app: App; front: Front; onRemove: () => void }) {
   const { accessLists } = useStore();
   const lists = Object.fromEntries([["0", "Everyone"], ...accessLists.map((l) => [String(l.id), l.name])]) as Record<string, string>;
   const wrongDomains = (text: string) => {
@@ -84,6 +84,12 @@ function FrontForm({ front: f, onRemove }: { front: Front; onRemove: () => void 
     <Text label="Domains" lines mono value={f.domains.join("\n")} hint={hint} check={wrongDomains} onSave={(t) => saveFront(f, { domains: parseDomains(t, f) as string[] })} />
   );
   const { service } = f;
+  const pools = app.pools.filter((p) => p.backend);
+  const target = pools.length > 0 && !f.redirect && (
+    <Pick label="Sends visitors to" value={String((f.host ?? service)!.backend_id)}
+      options={Object.fromEntries([["0", "Nothing yet"], ...pools.map((p) => [String(p.backend!.id), p.servers.filter((x) => !x.draft).map(host).join(", ")])]) as Record<string, string>}
+      onChange={(v) => void saveFront(f, { backend_id: Number(v) })} />
+  );
   return (
     <>
       <Switch label={f.on ? "On" : "Off"} checked={f.on} onChange={(enabled) => void saveFront(f, { enabled })} />
@@ -95,12 +101,14 @@ function FrontForm({ front: f, onRemove }: { front: Front; onRemove: () => void 
           ) : (
             domains("One per line. The backend needs its own certificate for them.")
           )}
+          {target}
           <Switch label="Tell the backend the visitor's address" hint="With PROXY protocol. Only for backends that are set up for it. All others see broken connections." checked={service.proxy_protocol} onChange={(proxy_protocol) => void saveService(service, { proxy_protocol })} />
         </>
       ) : (
         <>
           {domains("One per line. *.example.com matches one level.")}
           <Target front={f} />
+          {target}
           <HTTPS front={f} />
         </>
       )}

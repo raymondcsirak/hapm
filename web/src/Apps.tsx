@@ -98,7 +98,7 @@ export function summary(app: App) {
   const all = servers(app);
   if (!all.length) return app.fronts.some((f) => f.redirect) ? "Redirects visitors" : "Not connected yet";
   if (all.some((x) => x.health === "checking")) return "Checking its backends…";
-  return all.length === 1 ? "Its backend is up" : `All ${all.length} backends are up`;
+  return all.length === 1 ? "Its backend is up" : all.length === 2 ? "Both backends are up" : `All ${all.length} backends are up`;
 }
 
 /** The app's real map, small. */
