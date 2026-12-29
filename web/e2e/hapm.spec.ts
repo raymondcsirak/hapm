@@ -114,7 +114,7 @@ test("from first run to rollback", async ({ page }) => {
   expect((await visit("app.test")).status).toBe(404);
 
   await page.getByRole("link", { name: "History" }).click();
-  await expect(page.getByText("Delete host app.test, *.app.test")).toBeVisible();
+  await expect(page.getByText("Remove app.test, *.app.test")).toBeVisible();
   await shot(page, "history");
   await page.getByRole("button", { name: "Go back to change 2" }).click();
   await dialog.getByRole("button", { name: "Go back" }).click();

@@ -264,6 +264,7 @@ type ServerStatus struct {
 	Status   string `json:"status"`   // "up", "down", "unresolved", "drain" or "maintenance"
 	Check    string `json:"check"`    // HAProxy's result of the last health check, such as L4CON
 	Sessions int64  `json:"sessions"` // open now
+	Counters
 }
 
 // Status returns the live state of every server, by "backend/server" name.
@@ -282,6 +283,7 @@ func (p *Pipeline) Status(ctx context.Context) (map[string]ServerStatus, error) 
 			Status:   status,
 			Check:    strings.TrimPrefix(row["check_status"], "* "), // "* " marks a running check
 			Sessions: number(row["scur"]),
+			Counters: counters(row),
 		}
 	}
 	return servers, nil
@@ -324,16 +326,33 @@ func number(s string) int64 {
 
 // Counters count since the last reload.
 type Counters struct {
-	Requests int64 // connections for a TCP service
-	Errors   int64 // answers with a 5xx status
-	Bytes    int64 // in both directions
+	Requests int64 `json:"requests"` // connections for a TCP service
+	Errors   int64 `json:"errors"`   // answers with a 5xx status; failed connections for a TCP service
+	Bytes    int64 `json:"bytes"`    // in both directions
+	// Response does not count: it is the average time in ms until a backend or
+	// server answers, over its last 1024 requests. It is 0 for all others.
+	Response int64 `json:"response"`
+}
+
+// Add returns the sum of both, but keeps the response time.
+func (c Counters) Add(o Counters) Counters {
+	return Counters{c.Requests + o.Requests, c.Errors + o.Errors, c.Bytes + o.Bytes, c.Response}
+}
+
+// counters reads the row of a server or backend.
+func counters(row map[string]string) Counters {
+	failed := row["hrsp_5xx"]
+	if failed == "" { // TCP
+		failed = row["econ"]
+	}
+	return Counters{number(row["stot"]), number(failed), number(row["bin"]) + number(row["bout"]), number(row["rtime"])}
 }
 
 // Total is the key for the traffic of all hosts together.
 const Total = "total"
 
-// Traffic returns the counters of every host and TCP service, by the name it
-// has in the config, and those of all hosts together. They start at zero in
+// Traffic returns the counters of every host, backend and TCP service, by the name
+// it has in the config, and those of all hosts together. They start at zero in
 // every worker process.
 func (p *Pipeline) Traffic(ctx context.Context) (worker string, _ map[string]Counters, _ error) {
 	info, err := command(ctx, p.StatsSocket, "show info")
@@ -351,13 +370,11 @@ func (p *Pipeline) Traffic(ctx context.Context) (worker string, _ map[string]Cou
 	}
 	result := map[string]Counters{}
 	for _, row := range rows {
-		bytes := number(row["bin"]) + number(row["bout"])
 		switch name := row["pxname"]; {
 		case name == "fe_http" || name == "fe_https":
-			t := result[Total]
-			result[Total] = Counters{t.Requests + number(row["req_tot"]), t.Errors + number(row["hrsp_5xx"]), t.Bytes + bytes}
-		case strings.HasPrefix(name, "tcp_"):
-			result[name] = Counters{number(row["stot"]), number(row["econ"]), bytes}
+			result[Total] = result[Total].Add(Counters{number(row["req_tot"]), number(row["hrsp_5xx"]), number(row["bin"]) + number(row["bout"]), 0})
+		case strings.HasPrefix(name, "tcp_"), strings.HasPrefix(name, "be_"):
+			result[name] = counters(row)
 		}
 	}
 	out, err := command(ctx, p.StatsSocket, "show table st_hosts")
@@ -371,7 +388,7 @@ func (p *Pipeline) Traffic(ctx context.Context) (worker string, _ map[string]Cou
 			row[name] = value
 		}
 		if key := row["key"]; key != "" {
-			result[key] = Counters{number(row["http_req_cnt"]), number(row["gpc0"]), number(row["bytes_in_cnt"]) + number(row["bytes_out_cnt"])}
+			result[key] = Counters{number(row["http_req_cnt"]), number(row["gpc0"]), number(row["bytes_in_cnt"]) + number(row["bytes_out_cnt"]), 0}
 		}
 	}
 	return worker, result, nil

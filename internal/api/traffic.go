@@ -21,21 +21,30 @@ type idSeries struct {
 	traffic.Series
 }
 
+type backendSeries struct {
+	idSeries
+	Response []float64 `json:"response"`
+}
+
 func (s *Server) traffic(_ http.ResponseWriter, r *http.Request) (any, error) {
 	state, err := s.Store.State(r.Context())
 	if err != nil {
 		return nil, err
 	}
-	hosts, services := []idSeries{}, []idSeries{}
+	hosts, services, backends := []idSeries{}, []idSeries{}, []backendSeries{}
 	for _, h := range state.Hosts {
 		hosts = append(hosts, idSeries{h.ID, s.Traffic.Get(config.HostKey(h.ID))})
 	}
 	for _, t := range state.Services {
 		services = append(services, idSeries{t.ID, s.Traffic.Get(config.ServiceName(t.ID))})
 	}
+	for _, b := range state.Backends {
+		series := s.Traffic.Get(config.BackendName(b.ID))
+		backends = append(backends, backendSeries{idSeries{b.ID, series}, series.Response})
+	}
 	return map[string]any{
 		"interval": int(traffic.Interval / time.Second),
-		"total":    s.Traffic.Get(apply.Total), "hosts": hosts, "services": services,
+		"total":    s.Traffic.Get(apply.Total), "hosts": hosts, "services": services, "backends": backends,
 	}, nil
 }
 

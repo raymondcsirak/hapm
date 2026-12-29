@@ -98,6 +98,53 @@ paths:
         "204": { description: Changed }
         default: { $ref: "#/components/responses/Error" }
 
+  /apps:
+    get:
+      summary: List apps, with everything in them
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/App" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      summary: Create an empty app
+      requestBody: { $ref: "#/components/requestBodies/App" }
+      responses:
+        "200": { $ref: "#/components/responses/App" }
+        default: { $ref: "#/components/responses/Error" }
+  /apps/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      summary: Change the name and icon of an app
+      requestBody: { $ref: "#/components/requestBodies/App" }
+      responses:
+        "200": { $ref: "#/components/responses/App" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Delete an app with its hosts, TCP services and backends
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Error" }
+  /apps/{id}/layout:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    put:
+      summary: Remember where blocks were moved on the map
+      description: This is not a change to the configuration, so it is not in the history.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Layout" }
+      responses:
+        "204": { description: Saved }
+        default: { $ref: "#/components/responses/Error" }
+
   /backends:
     get:
       summary: List backends
@@ -126,7 +173,7 @@ paths:
         "200": { $ref: "#/components/responses/Backend" }
         default: { $ref: "#/components/responses/Error" }
     delete:
-      summary: Delete a backend that no host uses
+      summary: Delete a backend. What linked to it stays, unconnected
       responses:
         "204": { description: Deleted }
         default: { $ref: "#/components/responses/Error" }
@@ -341,15 +388,29 @@ paths:
 
   /status:
     get:
-      summary: Live state of every server
+      summary: Live state of every server, and counters
+      description: >
+        The counters start at zero with every change that reloads HAProxy.
+        `worker` is different then.
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema:
-                type: array
-                items: { $ref: "#/components/schemas/BackendStatus" }
+                type: object
+                required: [worker, backends, hosts, services]
+                properties:
+                  worker: { type: string }
+                  backends:
+                    type: array
+                    items: { $ref: "#/components/schemas/BackendStatus" }
+                  hosts:
+                    type: array
+                    items: { $ref: "#/components/schemas/IDCounters" }
+                  services:
+                    type: array
+                    items: { $ref: "#/components/schemas/IDCounters" }
         default: { $ref: "#/components/responses/Error" }
   /traffic:
     get:
@@ -364,7 +425,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [interval, total, hosts, services]
+                required: [interval, total, hosts, services, backends]
                 properties:
                   interval: { type: integer, description: Seconds between two values }
                   total: { $ref: "#/components/schemas/Series" }
@@ -374,6 +435,10 @@ paths:
                   services:
                     type: array
                     items: { $ref: "#/components/schemas/IDSeries" }
+                  backends:
+                    type: array
+                    description: Without the traffic of TCP services
+                    items: { $ref: "#/components/schemas/BackendSeries" }
         default: { $ref: "#/components/responses/Error" }
   /users:
     get:
@@ -507,6 +572,17 @@ paths:
       responses:
         "204": { description: Rolled back }
         default: { $ref: "#/components/responses/Error" }
+  /applies/{id}/undo:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    post:
+      summary: Take back the last change
+      description: >
+        Works for the change that has `undo` set. After that, the one before it
+        can be undone.
+      responses:
+        "204": { description: Undone }
+        default: { $ref: "#/components/responses/Error" }
 
 components:
   securitySchemes:
@@ -514,6 +590,16 @@ components:
   parameters:
     ID: { name: id, in: path, required: true, schema: { type: integer } }
   requestBodies:
+    App:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string, minLength: 1, maxLength: 100 }
+              icon: { type: string, default: "", description: One of the icons that the UI has }
     Backend:
       required: true
       content:
@@ -588,6 +674,17 @@ components:
             required: [username]
             properties:
               username: { type: string }
+    App:
+      description: OK
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, name, icon]
+            properties:
+              id: { type: integer }
+              name: { type: string }
+              icon: { type: string }
     Backend:
       description: OK
       content:
@@ -619,12 +716,36 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/DNSCredential" }
   schemas:
+    App:
+      type: object
+      required: [id, name, icon, hosts, services, backends, layout]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        icon: { type: string }
+        hosts: { type: array, items: { $ref: "#/components/schemas/Host" } }
+        services: { type: array, items: { $ref: "#/components/schemas/Service" } }
+        backends: { type: array, items: { $ref: "#/components/schemas/Backend" } }
+        layout: { $ref: "#/components/schemas/Layout" }
+    Layout:
+      type: object
+      description: How far each block is from its usual place, by a name that the UI chose
+      additionalProperties:
+        type: object
+        required: [x, y]
+        properties: { x: { type: number }, y: { type: number } }
+    AppID:
+      type: integer
+      description: >
+        The app to put it in. If left out, it stays where it is. Something new
+        joins the app of its backend, or gets its own.
     Backend:
       type: object
-      required: [name, servers]
+      required: [servers]
       properties:
         id: { type: integer, readOnly: true }
-        name: { type: string, maxLength: 100 }
+        app_id: { $ref: "#/components/schemas/AppID" }
+        name: { type: string, maxLength: 100, description: Unique. Based on the app if left out }
         balance:
           type: string
           enum: [roundrobin, leastconn, random, source, uri]
@@ -666,14 +787,15 @@ components:
         tls_skip_verify: { type: boolean, default: false, description: Accept any certificate from it }
     Host:
       type: object
-      required: [id, enabled, domains, backend_id, redirect, access_list_id, certificate_id, force_https, hsts]
+      required: [id, app_id, enabled, domains, backend_id, redirect, access_list_id, certificate_id, force_https, hsts]
       properties:
         id: { type: integer }
+        app_id: { type: integer }
         enabled: { type: boolean }
         domains:
           type: array
           items: { type: string }
-        backend_id: { type: integer, description: 0 with a redirect }
+        backend_id: { type: integer, description: "0 with a redirect, or while it is not connected" }
         redirect:
           oneOf:
             - $ref: "#/components/schemas/Redirect"
@@ -684,9 +806,12 @@ components:
         hsts: { type: boolean }
     HostInput:
       type: object
-      description: Needs one of `backend_id`, `backend` and `redirect`
+      description: >
+        Can have one of `backend_id`, `backend` and `redirect`. Without any, it
+        is not connected, and visitors get a 404.
       required: [domains]
       properties:
+        app_id: { $ref: "#/components/schemas/AppID" }
         enabled: { type: boolean, default: true }
         domains:
           type: array
@@ -748,24 +873,27 @@ components:
         skip_password: { type: boolean }
     Service:
       type: object
-      required: [id, enabled, name, port, domains, backend_id, proxy_protocol, access_list_id]
+      required: [id, app_id, enabled, name, port, domains, backend_id, proxy_protocol, access_list_id]
       properties:
         id: { type: integer }
+        app_id: { type: integer }
         enabled: { type: boolean }
         name: { type: string }
         port: { type: integer, description: 0 if it has domains }
         domains: { type: array, items: { type: string } }
-        backend_id: { type: integer }
+        backend_id: { type: integer, description: 0 while it is not connected }
         proxy_protocol: { type: boolean }
         access_list_id: { type: integer }
     ServiceInput:
       description: >
-        Needs either `port` or `domains`, and either `backend_id` or `backend`.
+        Needs either `port` or `domains`, and can have either `backend_id` or
+        `backend`. Without a backend it is not connected, and its port is closed.
         With `port`, every connection to it goes to the backend. With `domains`,
         HTTPS connections for them on port 443 do, without being decrypted.
       type: object
       required: [name]
       properties:
+        app_id: { $ref: "#/components/schemas/AppID" }
         enabled: { type: boolean, default: true }
         name: { type: string, minLength: 1, maxLength: 100 }
         port: { type: integer, minimum: 1, maximum: 65535, description: Not 80 or 443 }
@@ -786,6 +914,26 @@ components:
     IDSeries:
       allOf:
         - $ref: "#/components/schemas/Series"
+        - type: object
+          required: [id]
+          properties: { id: { type: integer } }
+    BackendSeries:
+      allOf:
+        - $ref: "#/components/schemas/IDSeries"
+        - type: object
+          required: [response]
+          properties:
+            response: { type: array, items: { type: number }, description: "Average time until it answers, in ms" }
+    Counters:
+      type: object
+      required: [requests, errors, bytes]
+      properties:
+        requests: { type: integer, description: Connections for a TCP service }
+        errors: { type: integer, description: Answers with a 5xx status }
+        bytes: { type: integer, description: In both directions }
+    IDCounters:
+      allOf:
+        - $ref: "#/components/schemas/Counters"
         - type: object
           required: [id]
           properties: { id: { type: integer } }
@@ -847,12 +995,16 @@ components:
           description: In the order of the backend's servers
           items:
             type: object
-            required: [address, port, status, check, sessions]
+            required: [address, port, status, check, sessions, requests, errors, bytes, response]
             properties:
               address: { type: string }
               port: { type: integer }
               status: { type: string, enum: [up, down, unresolved, drain, maintenance, unknown] }
               sessions: { type: integer, description: Open now }
+              requests: { type: integer, description: Connections for a TCP service }
+              errors: { type: integer, description: Answers with a 5xx status }
+              bytes: { type: integer, description: In both directions }
+              response: { type: integer, description: "Average time in ms until it answers, over its last 1024 requests. 0 if unknown, and for TCP services" }
               check: { type: string, description: "HAProxy's result of the last health check, such as L4OK or L4CON" }
     User:
       type: object
@@ -871,10 +1023,12 @@ components:
         action: { type: string }
     Apply:
       type: object
-      required: [id, time, username, action, error]
+      required: [id, time, username, action, error, app_id, undo]
       properties:
         id: { type: integer }
         time: { type: string, format: date-time }
         username: { type: string }
         action: { type: string }
         error: { type: string, description: Empty if the change went live }
+        app_id: { type: integer, description: "0 if it is not about one app. The app may be gone" }
+        undo: { type: boolean, description: Whether `undo` works for this change now }

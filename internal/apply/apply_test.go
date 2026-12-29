@@ -109,8 +109,9 @@ func upstream(t *testing.T, body string) config.Server {
 }
 
 func withHost(s config.State, u ...config.Server) config.State {
-	s.Backends = []config.Backend{{ID: 1, Name: "app", Balance: "roundrobin", Servers: slices.Clone(u)}}
-	s.Hosts = []config.ProxyHost{{ID: 1, Enabled: true, Domains: []string{domain}, BackendID: 1}}
+	s.Apps = []config.App{{ID: 1, Name: "app"}}
+	s.Backends = []config.Backend{{ID: 1, AppID: 1, Name: "app", Balance: "roundrobin", Servers: slices.Clone(u)}}
+	s.Hosts = []config.ProxyHost{{ID: 1, AppID: 1, Enabled: true, Domains: []string{domain}, BackendID: 1}}
 	s.Normalize()
 	return s
 }
@@ -389,14 +390,19 @@ func TestTCPServices(t *testing.T) {
 		return []config.Server{{Address: "127.0.0.1", Port: addr.(*net.TCPAddr).Port, Weight: 1, State: config.Active}}
 	}
 	// The host has a certificate for a wildcard. One name below it is passed on.
-	next := withHost(s, upstream(t, "served here"))
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(20 * time.Millisecond)
+		fmt.Fprintf(w, "served here [%s]", r.Header.Get("X-Forwarded-For"))
+	}))
+	defer slow.Close()
+	next := withHost(s, server(slow.Listener.Addr())...)
 	next.Certificates = []config.Certificate{certificate(t, "*.wild.test", "*.other.test", "one.other.test")}
 	next.Hosts[0].Domains, next.Hosts[0].CertificateID = []string{"*.wild.test", "one.other.test"}, 1
-	next.Backends = append(next.Backends, config.Backend{ID: 2, Name: "echo", Balance: "leastconn", Servers: server(echo.Addr())},
-		config.Backend{ID: 3, Name: "secure", Balance: "roundrobin", Servers: server(secure.Listener.Addr())})
+	next.Backends = append(next.Backends, config.Backend{ID: 2, AppID: 1, Name: "echo", Balance: "leastconn", Servers: server(echo.Addr())},
+		config.Backend{ID: 3, AppID: 1, Name: "secure", Balance: "roundrobin", Servers: server(secure.Listener.Addr())})
 	next.Services = []config.Service{
-		{ID: 1, Enabled: true, Name: "echo", Port: port, BackendID: 2},
-		{ID: 2, Enabled: true, Name: "secure", Domains: []string{"raw.wild.test", "*.other.test"}, BackendID: 3},
+		{ID: 1, AppID: 1, Enabled: true, Name: "echo", Port: port, BackendID: 2},
+		{ID: 2, AppID: 1, Enabled: true, Name: "secure", Domains: []string{"raw.wild.test", "*.other.test"}, BackendID: 3},
 	}
 	if err := p.Apply(t.Context(), next, saved); err != nil {
 		t.Fatal(err)
@@ -451,6 +457,18 @@ func TestTCPServices(t *testing.T) {
 	}
 	if c := traffic[Total]; c.Requests != 2 {
 		t.Errorf("total: %+v", c)
+	}
+	servers, err := p.Status(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]Counters{"backend": traffic["be_1"], "server": servers["be_1/s1"].Counters} {
+		if c.Requests != 2 || c.Bytes == 0 || c.Response < 5 || c.Response > 1000 { // an average that starts at zero
+			t.Errorf("%s: %+v", name, c)
+		}
+	}
+	if c := servers["tcp_2/s1"].Counters; c.Requests != 3 || c.Bytes == 0 || c.Response != 0 {
+		t.Errorf("server of the secure service: %+v", c)
 	}
 
 	// Only passed-on domains: still listens, and closes everything else.
@@ -681,7 +699,7 @@ func TestHealthCheckNamesTheDomain(t *testing.T) {
 	srv.StartTLS()
 	defer srv.Close()
 	next := withHost(s, config.Server{Address: "127.0.0.1", Port: srv.Listener.Addr().(*net.TCPAddr).Port, Weight: 1, TLS: true, TLSSkipVerify: true})
-	next.Hosts = append([]config.ProxyHost{{ID: 2, Domains: []string{"disabled.test"}, BackendID: 1}}, next.Hosts...)
+	next.Hosts = append([]config.ProxyHost{{ID: 2, AppID: 1, Domains: []string{"disabled.test"}, BackendID: 1}}, next.Hosts...)
 	if err := p.Apply(t.Context(), next, saved); err != nil {
 		t.Fatal(err)
 	}

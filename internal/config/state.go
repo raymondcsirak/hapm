@@ -24,12 +24,14 @@ type State struct {
 	Certificates []Certificate `json:"-"`
 	AccessLists  []AccessList  `json:"-"`
 
+	Apps     []App       `json:"apps"`
 	Backends []Backend   `json:"backends"`
 	Hosts    []ProxyHost `json:"hosts"`
 	Services []Service   `json:"services"`
 
 	// The next IDs that were never used, so a stale client cannot change the
 	// wrong object.
+	NextAppID         int `json:"-"`
 	NextBackendID     int `json:"-"`
 	NextHostID        int `json:"-"`
 	NextServiceID     int `json:"-"`
@@ -81,7 +83,8 @@ func (s *State) AddAccessList(l AccessList) int {
 // to it.
 type Backend struct {
 	ID      int      `json:"id"`
-	Name    string   `json:"name"`
+	AppID   int      `json:"app_id"`
+	Name    string   `json:"name"`    // unique
 	Balance string   `json:"balance"` // one of Balances
 	Servers []Server `json:"servers"`
 
@@ -113,9 +116,10 @@ const (
 // redirects them.
 type ProxyHost struct {
 	ID        int      `json:"id"`
+	AppID     int      `json:"app_id"`
 	Enabled   bool     `json:"enabled"`
 	Domains   []string `json:"domains"`    // "app.example.com" or "*.example.com"
-	BackendID int      `json:"backend_id"` // 0 with a redirect
+	BackendID int      `json:"backend_id"` // 0 with a redirect, or while it is not connected
 
 	Redirect     *Redirect `json:"redirect"`
 	AccessListID int       `json:"access_list_id"` // 0 for everyone
@@ -130,14 +134,21 @@ type ProxyHost struct {
 // of its domains, still encrypted.
 type Service struct {
 	ID            int      `json:"id"`
+	AppID         int      `json:"app_id"`
 	Enabled       bool     `json:"enabled"`
 	Name          string   `json:"name"`
-	Port          int      `json:"port"`    // 0 if it has domains
-	Domains       []string `json:"domains"` // empty if it has a port
-	BackendID     int      `json:"backend_id"`
+	Port          int      `json:"port"`           // 0 if it has domains
+	Domains       []string `json:"domains"`        // empty if it has a port
+	BackendID     int      `json:"backend_id"`     // 0 while it is not connected
 	ProxyProtocol bool     `json:"proxy_protocol"` // tell the server the client's address
 	AccessListID  int      `json:"access_list_id"` // 0 for everyone; cannot have users
 }
+
+// Live reports whether HAProxy has to know the host.
+func (h ProxyHost) Live() bool { return h.Enabled && (h.BackendID != 0 || h.Redirect != nil) }
+
+// Live reports whether HAProxy has to know the service.
+func (t Service) Live() bool { return t.Enabled && t.BackendID != 0 }
 
 // Balances lists the load balancing types. The first is the default.
 var Balances = []string{"roundrobin", "leastconn", "random", "source", "uri"}
@@ -147,9 +158,15 @@ var label = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$`)
 
 // Normalize fills in defaults and lower-cases names, as a user would expect.
 func (s *State) Normalize() {
+	for i := range s.Apps {
+		s.Apps[i].Name = strings.TrimSpace(s.Apps[i].Name)
+	}
 	for i := range s.Backends {
 		b := &s.Backends[i]
 		b.Name = strings.TrimSpace(b.Name)
+		if b.Name == "" {
+			b.Name = s.backendName(b.AppID)
+		}
 		if b.Balance == "" {
 			b.Balance = Balances[0]
 		}
@@ -199,6 +216,21 @@ func (s *State) Normalize() {
 	}
 }
 
+// backendName returns a free name for a backend of an app.
+func (s *State) backendName(appID int) string {
+	base := "Backend"
+	for _, a := range s.Apps {
+		if a.ID == appID {
+			base = a.Name
+		}
+	}
+	name := base
+	for n := 2; slices.ContainsFunc(s.Backends, func(b Backend) bool { return b.Name == name }); n++ {
+		name = fmt.Sprintf("%s %d", string([]rune(base)[:min(len([]rune(base)), 90)]), n)
+	}
+	return name
+}
+
 func normalizeDomains(domains []string) {
 	for i, d := range domains {
 		domains[i] = strings.ToLower(strings.TrimSpace(d))
@@ -207,7 +239,7 @@ func normalizeDomains(domains []string) {
 
 // Validate reports every problem in the state. Everything that passes is safe
 // to write into an HAProxy config or map file without quoting. The
-// exceptions are names of backends, services and access lists, which are never
+// exceptions are names of apps, backends, services and access lists, which are never
 // rendered, and the advanced field, for which there is advancedLines.
 func (s State) Validate() error {
 	var errs []error
@@ -219,8 +251,25 @@ func (s State) Validate() error {
 		bad("HTTPS port %d is not usable", s.HTTPSPort)
 	}
 
+	apps := map[int]bool{}
+	for _, a := range s.Apps {
+		if a.ID < 1 || apps[a.ID] {
+			bad("app id %d is invalid or used twice", a.ID)
+		}
+		apps[a.ID] = true
+		if !validLabel(a.Name) {
+			bad("app name %q must have 1 to 100 printable characters", a.Name)
+		}
+		if !appIcon.MatchString(a.Icon) {
+			bad("%q is not the name of an icon", a.Icon)
+		}
+	}
+
 	backends, names := map[int]Backend{}, map[string]bool{}
 	for _, b := range s.Backends {
+		if !apps[b.AppID] {
+			bad("app %d does not exist", b.AppID)
+		}
 		if _, ok := backends[b.ID]; b.ID < 1 || ok {
 			bad("backend id %d is invalid or used twice", b.ID)
 		}
@@ -317,8 +366,13 @@ func (s State) Validate() error {
 			if !slices.Contains(RedirectCodes, r.Code) {
 				bad("%d is not a redirect status; use one of %v", r.Code, RedirectCodes)
 			}
-		} else if _, ok := backends[h.BackendID]; !ok {
+		} else if b, ok := backends[h.BackendID]; !ok && h.BackendID != 0 {
 			bad("backend %d does not exist", h.BackendID)
+		} else if ok && b.AppID != h.AppID {
+			bad("backend %q belongs to another app", b.Name)
+		}
+		if !apps[h.AppID] {
+			bad("app %d does not exist", h.AppID)
 		}
 		if _, ok := lists[h.AccessListID]; !ok && h.AccessListID != 0 {
 			bad("access list %d does not exist", h.AccessListID)
@@ -364,10 +418,15 @@ func (s State) Validate() error {
 		if !validLabel(t.Name) {
 			bad("service name %q must have 1 to 100 printable characters", t.Name)
 		}
-		if b, ok := backends[t.BackendID]; !ok {
+		if b, ok := backends[t.BackendID]; !ok && t.BackendID != 0 {
 			bad("backend %d does not exist", t.BackendID)
+		} else if ok && b.AppID != t.AppID {
+			bad("backend %q belongs to another app", b.Name)
 		} else if b.Balance == "uri" {
 			bad("backend %q balances by URL, which a TCP service cannot see", b.Name)
+		}
+		if !apps[t.AppID] {
+			bad("app %d does not exist", t.AppID)
 		}
 		if l, ok := lists[t.AccessListID]; !ok && t.AccessListID != 0 {
 			bad("access list %d does not exist", t.AccessListID)

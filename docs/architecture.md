@@ -84,7 +84,7 @@ After the reload, HAPM checks that the old workers are stopping. If the system b
 
 If the app crashes between steps 6 and 7, HAProxy runs a config the database does not have. The startup comparison corrects that by reapplying the database state.
 
-**Rollback** restores a stored snapshot of the configuration into the database and sends it through the same pipeline. It does not point `current` at an old directory, because the database and HAProxy would then disagree. Certificates are not part of a snapshot, so going back never brings back an old key.
+**Rollback** and **undo** restore a stored snapshot of the configuration into the database and send it through the same pipeline. Each entry of the history knows which change undo takes back after it (`undo_id`) and where that leads (`undo_to`), so undoing several times walks back one change at a time. It does not point `current` at an old directory, because the database and HAProxy would then disagree. Certificates are not part of a snapshot, so going back never brings back an old key.
 
 Drain and maintenance take the same path. HAProxy could change them through its socket, but would forget them on the next reload.
 
@@ -112,7 +112,9 @@ A TCP service links a port, or domains on `:443`, to a backend. HAProxy renders 
 
 ## Traffic and metrics
 
-HAPM reads HAProxy's counters every 10 seconds and keeps the last hour in memory. Hosts that share a backend also share its counters, so each request is also counted in a small table by host (`st_hosts`).
+HAPM reads HAProxy's counters every 10 seconds and keeps the last hour in memory: requests, errors and bytes per host, TCP service and backend, and the response time per backend. Hosts that share a backend also share its counters, so each request is also counted in a small table by host (`st_hosts`).
+
+`/status` has the counters as they are now, also per server. A client that asks twice can work out what happened in between. They start at zero with every reload, and `worker` tells which HAProxy process did the counting.
 
 `/metrics` on the admin port has HAProxy's own metrics for Prometheus, plus `hapm_proxy_info`, which gives `be_1` its name, and `hapm_certificate_expiry_timestamp_seconds`. It is off until you set `HAPM_METRICS_TOKEN`:
 
@@ -145,22 +147,26 @@ On a Docker network, servers can be container names. HAProxy starts even if a na
 
 | Table | Key fields |
 |---|---|
-| `proxy_hosts` | enabled, backend or redirect, certificate (optional), force_https, hsts, access list |
+| `apps` | name, icon |
+| `layouts` | app, positions of moved blocks on its map. Not part of the config, so it has no history |
+| `proxy_hosts` | app, enabled, backend or redirect or neither, certificate (optional), force_https, hsts, access list |
 | `domains` | name (unique across all hosts), host |
-| `backends` | name, balance, check_path, sticky, advanced |
+| `backends` | app, name, balance, check_path, sticky, advanced |
 | `servers` | backend, position, address, port, weight, tls, tls_skip_verify, state |
-| `services` | name, enabled, backend, port or domains, proxy_protocol |
+| `services` | app, name, enabled, backend, port or domains, proxy_protocol |
 | `certificates` | source (`acme` or `custom`), domains, challenge, dns_credential, encrypted chain and key, expires_at, error, next_attempt |
 | `acme_accounts` | authority, encrypted key |
 | `dns_credentials` | provider, encrypted values |
 | `access_lists` | name, allow and deny rules, users with password hashes, skip_password |
 | `users`, `sessions` | password hash; every user can do everything |
-| `applies` | action, error, state snapshot, user, time |
+| `applies` | action, error, state snapshot, user, time, app, undo_id, undo_to |
 | `activity` | user, client address, action, time; the last 1000 logins and other actions that are not in `applies` |
 
 [schema.sql](../internal/store/schema.sql) and the numbered files after it have the part that exists. The other fields and tables arrive with their milestones.
 
-**Hosts and backends are separate.** A host is a frontend: it links domains to one backend. Several hosts and TCP services can link to the same backend, and a backend in use cannot be deleted. A host can also be saved with a new backend in one change, so the simple case stays one form.
+**Everything belongs to an app.** Hosts, TCP services and backends are in one app each, and link only within it. If a request does not name one, a new object joins the app of its backend or gets its own. Before apps existed, databases had only hosts, services and backends. The upgrade turns each backend, with everything linked to it, into an app, and each redirect into one of its own. Snapshots from that time get the same treatment when someone goes back to them.
+
+**Hosts and backends are separate.** A host is a frontend: it links domains to one backend. Several hosts and TCP services can link to the same backend. If it is deleted, they stay, unconnected. A host can also be saved with a new backend in one change.
 
 **A host without a certificate is plain HTTP.** The certificate is a choice per host.
 

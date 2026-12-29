@@ -259,10 +259,11 @@ func TestIssueAndRenew(t *testing.T) {
 		}
 	}
 	change(func(st *config.State) {
-		b := st.AddBackend(config.Backend{Name: "app", Servers: []config.Server{{Address: "127.0.0.1", Port: upstream.Listener.Addr().(*net.TCPAddr).Port}}})
+		app := st.AddApp(config.App{Name: "app"})
+		b := st.AddBackend(config.Backend{AppID: app, Name: "app", Servers: []config.Server{{Address: "127.0.0.1", Port: upstream.Listener.Addr().(*net.TCPAddr).Port}}})
 		add := func(challenge string, credential int, domains ...string) {
 			c := st.AddCertificate(config.Certificate{Source: config.SourceACME, Challenge: challenge, DNSCredentialID: credential, Domains: domains})
-			st.AddHost(config.ProxyHost{Enabled: true, Domains: domains, BackendID: b, CertificateID: c, ForceHTTPS: true, HSTS: true})
+			st.AddHost(config.ProxyHost{AppID: app, Enabled: true, Domains: domains, BackendID: b, CertificateID: c, ForceHTTPS: true, HSTS: true})
 		}
 		add(config.HTTP01, 0, "one.test", "www.one.test")
 		add(config.DNS01, account, "*.two.test", "two.test")
