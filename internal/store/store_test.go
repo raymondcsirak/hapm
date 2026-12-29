@@ -381,6 +381,13 @@ func TestUndo(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	fails := func(context.Context, config.State, func() error) error { return errors.New("port in use") }
+	if err := s.Change(t.Context(), "me", add("zero", "zero.test"), fails); err == nil {
+		t.Fatal("want an error")
+	}
+	if id := check("add zero"); id != 0 {
+		t.Errorf("can undo %d after a failed first change", id)
+	}
 	change(add("one", "one.test"))
 	change(add("two", "two.test"))
 	// Not in the snapshot, so undo passes over it.
