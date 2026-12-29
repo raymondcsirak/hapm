@@ -144,6 +144,28 @@ func TestEveryRouteNeedsLoginAndIsDocumented(t *testing.T) {
 	}
 }
 
+var nextPort = 20000
+
+// freePorts returns the first of three free ports in a row. The system gives
+// ports from 32768 up to outgoing connections, so it stays below them.
+func freePorts() int {
+	for {
+		first, free := nextPort, true
+		nextPort += 3
+		for port := first; port < nextPort; port++ {
+			l, err := net.Listen("tcp4", fmt.Sprintf(":%d", port))
+			if err != nil {
+				free = false
+				continue
+			}
+			l.Close()
+		}
+		if free {
+			return first
+		}
+	}
+}
+
 // startHAProxy runs a real HAProxy. Like the pipeline tests, it needs
 // /run/hapm, so it cannot run at the same time as they do.
 func startHAProxy(t *testing.T) (*apply.Pipeline, int) {
@@ -158,12 +180,7 @@ func startHAProxy(t *testing.T) (*apply.Pipeline, int) {
 	if err := os.MkdirAll("/run/hapm", 0o700); err != nil {
 		t.Fatal(err)
 	}
-	l, err := net.Listen("tcp4", ":0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
+	port := freePorts()
 	dir := t.TempDir()
 	p := &apply.Pipeline{Dir: dir, HAProxy: bin, MasterSocket: filepath.Join(dir, "m.sock"), StatsSocket: "/run/hapm/haproxy.sock"}
 	if err := p.Init(t.Context(), config.State{HTTPPort: port, HTTPSPort: port + 1}); err != nil {
