@@ -461,7 +461,7 @@ type Apply struct {
 // Applies returns the history, newest first.
 func (s *Store) Applies(ctx context.Context) ([]Apply, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, created_at, username, action, error, app_id,
-		id = (SELECT undo_id FROM applies WHERE state IS NOT NULL ORDER BY id DESC LIMIT 1) FROM applies ORDER BY id DESC`)
+		id IS (SELECT undo_id FROM applies WHERE state IS NOT NULL ORDER BY id DESC LIMIT 1) FROM applies ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
 	}
