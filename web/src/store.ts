@@ -44,14 +44,16 @@ const failed = (e: unknown) => {
   else set({ error: message(e) });
 };
 
-/** Reads everything again. Pages that save by themselves call it after a change. */
+/** Reads everything again, and returns whether that worked. Pages that save by themselves call it after a change. */
 export async function reload(also: Partial<State> = {}) {
   try {
     const [apps, applies, accessLists, dnsAccounts, certificates] = await Promise.all([api.apps(), api.applies(), api.accessLists(), api.dnsAccounts(), api.certificates()]);
-    if (running > 1) return set({ applies, ...also }); // the next change is already on the map
-    set({ apps, applies, accessLists, dnsAccounts, certificates, loaded: true, error: "", ...also });
+    if (running > 1) set({ applies, ...also }); // the next change is already on the map
+    else set({ apps, applies, accessLists, dnsAccounts, certificates, loaded: true, error: "", ...also });
+    return true;
   } catch (e) {
     failed(e);
+    return e instanceof ApiError && e.status === 401; // the login page takes over
   }
 }
 
@@ -59,6 +61,8 @@ async function loadStatus() {
   try {
     const status = await api.status();
     sample(status);
+    // Someone else may have changed something, or the last try failed.
+    if (!running && (state.error || (state.status && state.status.worker !== status.worker))) void reload();
     set({ status, error: "" });
   } catch (e) {
     set({ status: undefined }); // old health would be misleading
@@ -111,7 +115,8 @@ export function save(request: () => Promise<unknown>, edit?: (apps: SavedApp[]) 
   const result = queue.then(async () => {
     try {
       await request();
-      await reload(quiet ? { draft: undefined } : {});
+      // The change is live, so the page must show it.
+      while (!(await reload(quiet ? { draft: undefined } : {}))) await new Promise((resolve) => setTimeout(resolve, 1000));
       const last = state.applies[0];
       set({ toast: { id, state: "done", text: last?.action ?? "Saved", undo: state.applies.find((a) => a.undo)?.id } });
     } catch (e) {

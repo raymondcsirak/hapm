@@ -206,6 +206,7 @@ function ServerForm({ pool, server: x, tcp, onRemove }: { pool: Pool; server: Se
   const live = serverLive(useStore().status, pool, x);
   const save = (part: Parameters<typeof saveServer>[2]) => saveServer(pool, x, part);
   const single = pool.servers.length === 1;
+  const b = pool.backend;
   return (
     <>
       <dl className="facts">
@@ -233,6 +234,10 @@ function ServerForm({ pool, server: x, tcp, onRemove }: { pool: Pool; server: Se
       )}
       {!tcp && <Switch label="The backend speaks HTTPS" checked={x.tls} onChange={(tls) => void save({ tls, tls_skip_verify: tls && x.tls_skip_verify })} />}
       {!tcp && x.tls && <Switch label="Accept a self-signed certificate" checked={x.tls_skip_verify} onChange={(tls_skip_verify) => void save({ tls_skip_verify })} />}
+      {single && b && b.balance !== "roundrobin" && (
+        <Pick label="Load balancing" value={b.balance} hint="Has no effect while there is one backend." options={Object.fromEntries(Object.entries(balances).map(([k, v]) => [k, v.title])) as Record<Balance, string>} onChange={(balance) => void saveBackend(b, { balance })} />
+      )}
+      {single && b?.sticky && !tcp && <Switch label="Keep each visitor on one backend" hint="Has no effect while there is one backend." checked onChange={(sticky) => void saveBackend(b, { sticky })} />}
       {single && !tcp && <HTTPFields pool={pool} />}
       <button className="danger" onClick={onRemove}><Trash2 size={17} /> Remove backend</button>
     </>
