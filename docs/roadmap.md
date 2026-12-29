@@ -4,8 +4,9 @@
 
 | Feature | Includes |
 |---|---|
+| Apps | Everything that belongs to one service on one homepage: a live map to build and change it, its traffic, its changes, and undo |
 | Proxy hosts | One or more domains (including `*.example.com`) linked to a backend, WebSockets, force HTTPS, HSTS. A certificate is optional: a host without one is plain HTTP |
-| Backends | One or more servers, usable by any number of hosts |
+| Backends | One or more servers, usable by any number of hosts in the same app |
 | Load balancing | Round robin, least connections, random, source address, URI; weights; health checks; sticky sessions; drain and maintenance |
 | Certificates | Let's Encrypt through HTTP-01 and DNS-01, wildcards, custom uploads, automatic renewal |
 | TCP services | Port to upstreams, and TLS passthrough by SNI on :443 |
@@ -79,3 +80,12 @@ UI:
 - [x] Users, activity log, backup and restore
 - [x] HAProxy's licence and source link in the image
 - [x] amd64 and arm64 images, user documentation, tested upgrades
+
+### M5: App maps
+
+A UI of its own instead of Nginx Proxy Manager's lists.
+
+- [x] Apps that own their hosts, TCP services and backends, with an upgrade that sorts existing ones into apps
+- [x] A map per app, where frontends, load balancers and backends are built and connected
+- [x] Real requests on the map, and an hour of traffic per app
+- [x] Every change live at once, with undo

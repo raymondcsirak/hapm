@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
+import { CircleCheck, History as HistoryIcon, KeyRound, LayoutGrid, Plus, Settings as SettingsIcon, ShieldCheck, TriangleAlert, X } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Access } from "./Access";
-import { ApiError, type AccessList, api, type Backend, type BackendStatus, type Certificate, type DNSAccount, type Host, type Service } from "./api";
+import { ApiError, api } from "./api";
+import { AppPage } from "./AppPage";
+import { AppDialog, Home } from "./Apps";
 import { Login, Setup } from "./Auth";
-import { Backends } from "./Backends";
 import { Certificates } from "./Certificates";
 import { History } from "./History";
-import { Hosts } from "./Hosts";
-import { Services } from "./Services";
+import { type App as AppView, servers, trouble } from "./model";
 import { Settings } from "./Settings";
-import { Traffic } from "./Traffic";
-import { ErrorText, Logo, message } from "./ui";
+import { closeToast, start, type Toast as ToastState, undo, useStore } from "./store";
+import { AppIcon, ErrorText, Light, Logo, message, morph } from "./ui";
 
 type Session = { state: "loading" | "setup" | "login"; error?: string } | { state: "in"; username: string; version: string };
 
@@ -25,13 +26,16 @@ export function App() {
     }
   }, []);
   useEffect(() => void check(), [check]);
+  const logout = useCallback(() => setSession({ state: "login" }), []);
 
   switch (session.state) {
     case "loading":
       return session.error ? (
         <main className="gate">
-          <ErrorText>{session.error}</ErrorText>
-          <button onClick={check}>Try again</button>
+          <div className="glass">
+            <ErrorText>{session.error}</ErrorText>
+            <button onClick={check}>Try again</button>
+          </div>
         </main>
       ) : null;
     case "setup":
@@ -39,111 +43,143 @@ export function App() {
     case "login":
       return <Login onDone={check} />;
     case "in":
-      return <Main username={session.username} version={session.version} onSessionLost={() => setSession({ state: "login" })} />;
+      return <Main username={session.username} version={session.version} onSessionLost={logout} />;
   }
 }
 
-type Saved = Pick<Data, "hosts" | "services" | "backends" | "accessLists" | "dnsAccounts">;
-
-export type Data = {
-  hosts: Host[];
-  backends: Backend[];
-  services: Service[];
-  accessLists: AccessList[];
-  certificates: Certificate[];
-  dnsAccounts: DNSAccount[];
-  status: BackendStatus[];
-  /** Call after every change. */
-  reload: () => Promise<void>;
+const pages = {
+  certificates: { title: "Certificates", icon: ShieldCheck },
+  access: { title: "Access lists", icon: KeyRound },
+  history: { title: "History", icon: HistoryIcon },
+  settings: { title: "Settings", icon: SettingsIcon },
 };
-
-const pages = { hosts: "Hosts", services: "TCP services", backends: "Backends", access: "Access", certificates: "Certificates", traffic: "Traffic", history: "History", settings: "Settings" };
 type Page = keyof typeof pages;
 
-const currentPage = (): Page => {
-  const name = location.hash.slice(1);
-  return Object.hasOwn(pages, name) ? (name as Page) : "hosts";
-};
+const current = () => location.hash.slice(1);
 
 function Main({ username, version, onSessionLost }: { username: string; version: string; onSessionLost: () => void }) {
-  const [page, setPage] = useState(currentPage);
-  const [saved, setSaved] = useState<Saved>();
-  const [certificates, setCertificates] = useState<Certificate[]>([]);
-  const [status, setStatus] = useState<BackendStatus[]>([]);
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const [error, setError] = useState("");
-
-  const failed = useCallback(
-    (e: unknown) => {
-      if (e instanceof ApiError && e.status === 401) onSessionLost();
-      else setError(message(e));
-    },
-    [onSessionLost],
-  );
-  const loadStatus = useCallback(async () => {
-    try {
-      const [status, certificates, warnings] = await Promise.all([api.status(), api.certificates(), api.warnings()]);
-      setWarnings(warnings);
-      setStatus(status.backends);
-      setCertificates(certificates);
-      setError("");
-    } catch (e) {
-      setStatus([]); // old health would be misleading
-      failed(e);
-    }
-  }, [failed]);
-  const reload = useCallback(async () => {
-    try {
-      const [hosts, services, backends, accessLists, dnsAccounts] = await Promise.all([api.hosts(), api.services(), api.backends(), api.accessLists(), api.dnsAccounts()]);
-      setSaved({ hosts, services, backends, accessLists, dnsAccounts });
-    } catch (e) {
-      return failed(e);
-    }
-    await loadStatus();
-  }, [failed, loadStatus]);
-
+  const { loaded, views, toast, warnings, error } = useStore();
+  const [hash, setHash] = useState(current);
+  const [adding, setAdding] = useState(false);
+  const [full, setFull] = useState(false);
+  useEffect(() => start(onSessionLost), [onSessionLost]);
   useEffect(() => {
-    void reload();
-    const timer = setInterval(() => document.hidden || void loadStatus(), 3000);
-    const onHash = () => setPage(currentPage());
-    addEventListener("hashchange", onHash);
-    return () => {
-      clearInterval(timer);
-      removeEventListener("hashchange", onHash);
+    const onHash = () =>
+      morph(() => {
+        setFull(false);
+        setHash(current());
+        scrollTo(0, 0);
+      });
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== "z" || (e.target as Element).closest?.("input,textarea,dialog")) return;
+      e.preventDefault();
+      undo();
     };
-  }, [reload, loadStatus]);
+    addEventListener("hashchange", onHash);
+    addEventListener("keydown", onKey);
+    return () => {
+      removeEventListener("hashchange", onHash);
+      removeEventListener("keydown", onKey);
+    };
+  }, []);
 
-  const data = saved && { ...saved, certificates, status, reload };
+  const app = views.find((a) => hash === `app/${a.id}`);
+  const page = Object.hasOwn(pages, hash) ? (hash as Page) : undefined;
+  const add = () => setAdding(true);
   return (
-    <>
-      <header>
-        <span className="brand">
-          <Logo /> HAPM
-        </span>
-        <nav>
-          {Object.entries(pages).map(([name, title]) => (
-            <a key={name} href={`#${name}`} aria-current={name === page ? "page" : undefined}>
-              {title}
-            </a>
-          ))}
-        </nav>
-      </header>
-      <main>
+    <div className="shell">
+      <Sidebar apps={views} at={app || page ? hash : "apps"} onAdd={add} />
+      <main key={app || page ? hash : "apps"} className={full ? "covered" : undefined}>
         <ErrorText>{error}</ErrorText>
         {warnings.map((warning) => (
           <p key={warning} className="warning" role="alert">
             {warning}
           </p>
         ))}
-        {data && page === "hosts" && <Hosts {...data} />}
-        {data && page === "backends" && <Backends {...data} />}
-        {data && page === "access" && <Access {...data} />}
-        {data && page === "certificates" && <Certificates {...data} />}
-        {data && page === "services" && <Services {...data} />}
-        {data && page === "traffic" && <Traffic {...data} />}
-        {data && page === "history" && <History {...data} />}
-        {page === "settings" && <Settings username={username} version={version} onLogout={onSessionLost} />}
+        {page === "settings" ? (
+          <Settings username={username} version={version} onLogout={onSessionLost} />
+        ) : !loaded ? null : page === "certificates" ? (
+          <Certificates />
+        ) : page === "access" ? (
+          <Access />
+        ) : page === "history" ? (
+          <History />
+        ) : app ? (
+          <AppPage app={app} full={full} setFull={setFull} />
+        ) : (
+          <Home apps={views} onAdd={add} />
+        )}
       </main>
-    </>
+      {adding && <AppDialog onClose={() => setAdding(false)} />}
+      {toast && <Toast key={`${toast.id}${toast.state}`} toast={toast} />}
+    </div>
+  );
+}
+
+function Sidebar({ apps, at, onAdd }: { apps: AppView[]; at: string; onAdd: () => void }) {
+  const nav = useRef<HTMLElement>(null);
+  const pill = useRef<HTMLElement>(null);
+  // One highlight that glides to where you are.
+  useLayoutEffect(() => {
+    const place = () => {
+      const link = nav.current?.querySelector<HTMLElement>("[aria-current]");
+      if (link && pill.current) Object.assign(pill.current.style, { translate: `${link.offsetLeft}px ${link.offsetTop}px`, width: `${link.offsetWidth}px`, height: `${link.offsetHeight}px` });
+    };
+    place();
+    addEventListener("resize", place);
+    return () => removeEventListener("resize", place);
+  });
+  const link = (to: string, title: string, icon: ReactNode, light?: ReactNode) => (
+    <a key={to} href={`#${to}`} title={title} aria-current={at === to ? "page" : undefined}>
+      {icon}
+      <span>{title}</span>
+      {light}
+    </a>
+  );
+  return (
+    <nav className="sidebar" ref={nav} aria-label="Main">
+      <i className="pill" ref={pill} aria-hidden />
+      <div className="brand">
+        <Logo />
+        <span>HAPM</span>
+      </div>
+      {link("apps", "Apps", <LayoutGrid size={19} strokeWidth={1.8} />)}
+      <div className="applist">
+        {apps.map((a) => link(`app/${a.id}`, a.name, <AppIcon name={a.icon} size={18} />, <Light state={trouble(a) ? "down" : servers(a).length ? "up" : "off"} />))}
+        <button onClick={onAdd} title="New app">
+          <Plus size={18} />
+          <span>New app</span>
+        </button>
+      </div>
+      <div className="rest">
+        {(Object.keys(pages) as Page[]).map((p) => {
+          const { title, icon: Icon } = pages[p];
+          return link(p, title, <Icon size={18} strokeWidth={1.8} />);
+        })}
+      </div>
+    </nav>
+  );
+}
+
+function Toast({ toast }: { toast: ToastState }) {
+  const { state, text } = toast;
+  useEffect(() => {
+    if (state === "busy") return;
+    const timer = setTimeout(closeToast, state === "error" ? 15_000 : 6500);
+    return () => clearTimeout(timer);
+  }, [state]);
+  return (
+    <div className={`toast glass ${state}`} role={state === "error" ? "alert" : "status"}>
+      {state === "busy" ? <i className="spinner" /> : state === "error" ? <TriangleAlert size={19} /> : <CircleCheck size={19} />}
+      <span>{text}</span>
+      {toast.undo !== undefined && (
+        <button className="link" onClick={undo}>
+          Undo
+        </button>
+      )}
+      <button className="icon" onClick={closeToast} aria-label="Dismiss">
+        <X size={16} />
+      </button>
+    </div>
   );
 }

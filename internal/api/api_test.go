@@ -438,7 +438,7 @@ func TestDescribe(t *testing.T) {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	}
-	backend("Balance a.test by source", func(b *config.Backend) { b.Balance = "source" })
+	backend("Balance a.test by client address", func(b *config.Backend) { b.Balance = "source" })
 	backend("Remove a:1 from a.test", func(b *config.Backend) { b.Servers = b.Servers[1:] })
 	backend("Drain [::1]:2", func(b *config.Backend) { b.Servers[1].State = "drain" })
 	backend("Set the weight of a:1 to 5", func(b *config.Backend) { b.Servers[0].Weight = 5 })

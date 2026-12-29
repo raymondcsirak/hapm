@@ -1,18 +1,14 @@
 import { useEffect, useState } from "react";
-import type { Data } from "./App";
 import { api, type Certificate, type DNSAccount, type DNSProvider } from "./api";
+import { expiresSoon, splitDomains } from "./model";
+import { reload, useStore } from "./store";
 import { Dialog, ErrorText, Field, useAction } from "./ui";
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
-/** Splits what someone typed or pasted into domains. */
-export const splitDomains = (text: string) => text.toLowerCase().split(/[\s,]+/).filter(Boolean);
-
 /** Whether a certificate is valid for a domain. A wildcard matches one level. */
 export const covers = (c: Certificate, domain: string) =>
   c.domains.includes(domain) || (!domain.startsWith("*") && c.domains.includes(domain.replace(/^[^.]*/, "*")));
-
-export const expiresSoon = (c: Certificate) => !!c.expires_at && Date.parse(c.expires_at) - Date.now() < 14 * 86_400_000;
 
 export function CertificateState({ certificate: c }: { certificate: Certificate }) {
   if (c.status === "pending") return <span className="state wait">Requesting the certificate…</span>;
@@ -26,8 +22,9 @@ export function CertificateState({ certificate: c }: { certificate: Certificate 
   );
 }
 
-export function Certificates(data: Data) {
-  const { hosts, certificates, dnsAccounts, reload } = data;
+export function Certificates() {
+  const { apps, certificates, dnsAccounts } = useStore();
+  const hosts = apps.flatMap((a) => a.hosts);
   const [open, setOpen] = useState<"request" | "upload" | "account">();
   const [replacing, setReplacing] = useState<Certificate>();
   const [deleting, setDeleting] = useState<Certificate>();
@@ -41,7 +38,7 @@ export function Certificates(data: Data) {
   };
   return (
     <>
-      <div className="title">
+      <div className="title top">
         <h1>Certificates</h1>
         <div className="row-actions">
           <button onClick={() => setOpen("upload")}>Upload certificate</button>
@@ -52,12 +49,12 @@ export function Certificates(data: Data) {
       </div>
       <ErrorText>{retry.error}</ErrorText>
       {certificates.length === 0 && (
-        <p className="empty">
-          You have no certificates. The easiest way to get one is to choose HTTPS when you add or edit a host. A host that only you use
-          at home can do without.
+        <p className="glass block empty">
+          You have no certificates. The easiest way to get one is to open an app, click a web address on its map and choose a new
+          certificate. An address that only you use at home can do without.
         </p>
       )}
-      <ul className="routes two">
+      <ul className="glass block rows">
         {certificates.map((c) => {
           const users = hosts.filter((h) => h.certificate_id === c.id);
           const account = dnsAccounts.find((a) => a.id === c.dns_credential_id);
@@ -71,8 +68,8 @@ export function Certificates(data: Data) {
                   {users.length > 0
                     ? `Used by ${users.map((h) => h.domains[0]).join(", ")}.`
                     : c.source === "custom"
-                      ? "Not used by any host."
-                      : "Not used by any host, so it will not be renewed."}
+                      ? "Not used by any app."
+                      : "Not used by any app, so it will not be renewed."}
                 </span>
                 {c.error && (
                   <details open={c.status === "failed"}>
@@ -105,7 +102,7 @@ export function Certificates(data: Data) {
                   onClick={() => setDeleting(c)}
                   aria-label={`Delete ${c.domains[0]}`}
                   disabled={users.length > 0}
-                  title={users.length ? "Hosts still use this certificate" : undefined}
+                  title={users.length ? "Apps still use this certificate" : undefined}
                 >
                   Delete
                 </button>
@@ -120,12 +117,12 @@ export function Certificates(data: Data) {
         <button onClick={() => setOpen("account")}>Add DNS account</button>
       </div>
       {dnsAccounts.length === 0 && (
-        <p className="empty">
-          With an account at your DNS provider, HAPM can get certificates for wildcards such as *.example.com, and for hosts that are not
-          reachable from the internet.
+        <p className="glass block empty">
+          With an account at your DNS provider, HAPM can get certificates for wildcards such as *.example.com, and for addresses that cannot be
+          reached from the internet.
         </p>
       )}
-      <ul className="routes two">
+      <ul className="glass block rows">
         {dnsAccounts.map((a) => (
           <li key={a.id}>
             <div className="from">
@@ -148,9 +145,9 @@ export function Certificates(data: Data) {
         ))}
       </ul>
 
-      {open === "request" && <RequestDialog accounts={dnsAccounts} onClose={close} reload={reload} />}
-      {(open === "upload" || replacing) && <UploadDialog replacing={replacing} onClose={close} reload={reload} />}
-      {(open === "account" || editingAccount) && <AccountDialog account={editingAccount} onClose={close} reload={reload} />}
+      {open === "request" && <RequestDialog accounts={dnsAccounts} onClose={close} />}
+      {(open === "upload" || replacing) && <UploadDialog replacing={replacing} onClose={close} />}
+      {(open === "account" || editingAccount) && <AccountDialog account={editingAccount} onClose={close} />}
       {deleting && (
         <Dialog
           title={`Delete the certificate for ${deleting.domains[0]}?`}
@@ -201,7 +198,7 @@ export function CheckField({ domains, accounts, value, onChange }: { domains: st
         wildcard && !first
           ? "A wildcard needs a DNS check. Add a DNS account on the Certificates page first."
           : value
-            ? "HAPM adds a DNS record for a moment. The host does not have to be reachable from the internet."
+            ? "HAPM adds a DNS record for a moment. The address does not have to be reachable from the internet."
             : "The domain must point to this machine, and port 80 must be reachable from the internet."
       }
     >
@@ -221,9 +218,7 @@ export function CheckField({ domains, accounts, value, onChange }: { domains: st
   );
 }
 
-type DialogProps = { onClose: () => void; reload: Data["reload"] };
-
-function RequestDialog({ accounts, onClose, reload }: DialogProps & { accounts: DNSAccount[] }) {
+function RequestDialog({ accounts, onClose }: { accounts: DNSAccount[]; onClose: () => void }) {
   const [domains, setDomains] = useState("");
   const [check, setCheck] = useState<Check>(0);
   return (
@@ -253,7 +248,7 @@ function RequestDialog({ accounts, onClose, reload }: DialogProps & { accounts: 
   );
 }
 
-function UploadDialog({ replacing, onClose, reload }: DialogProps & { replacing?: Certificate }) {
+function UploadDialog({ replacing, onClose }: { replacing?: Certificate; onClose: () => void }) {
   const [certificate, setCertificate] = useState("");
   const [key, setKey] = useState("");
   return (
@@ -302,7 +297,7 @@ function PEMField({ label, hint, value, onChange }: { label: string; hint: strin
   );
 }
 
-function AccountDialog({ account, onClose, reload }: DialogProps & { account?: DNSAccount }) {
+function AccountDialog({ account, onClose }: { account?: DNSAccount; onClose: () => void }) {
   const [providers, setProviders] = useState<DNSProvider[]>([]);
   const [name, setName] = useState(account?.name ?? "");
   const [code, setCode] = useState(account?.provider ?? "");

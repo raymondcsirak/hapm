@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, type Activity, type User } from "./api";
 import { Dialog, ErrorText, Field, message, useAction } from "./ui";
 
@@ -22,7 +22,7 @@ export function Settings({ username, version, onLogout }: { username: string; ve
   useEffect(() => void load(), [load]);
   return (
     <>
-      <div className="title">
+      <div className="title top">
         <h1>Settings</h1>
         <button
           disabled={logout.busy}
@@ -37,20 +37,21 @@ export function Settings({ username, version, onLogout }: { username: string; ve
         </button>
       </div>
       <ErrorText>{logout.error || error}</ErrorText>
+      <div className="settings">
       <Users users={users} username={username} reload={load} />
       <Password username={username} reload={load} />
       <Backup username={username} reload={load} />
-      <section>
+      <section className="glass block">
         <h2>Restore</h2>
-        <p>Replaces everything here with a backup: hosts, certificates, users and history. Your sites keep running.</p>
+        <p>Replaces everything here with a backup: apps, certificates, users and history. Your sites keep running.</p>
         <Restore />
       </section>
-      <section>
+      <section className="glass block">
         <h2>Activity</h2>
         <p>
-          Logins and changes to users, DNS accounts and backups. Changes to hosts and backends are in the <a href="#history">history</a>.
+          Logins and changes to users, DNS accounts and backups. Changes to apps are in the <a href="#history">history</a>.
         </p>
-        <ul className="history">
+        <ul className="rows">
           {activity.map((a) => (
             <li key={a.id}>
               <div>
@@ -63,6 +64,7 @@ export function Settings({ username, version, onLogout }: { username: string; ve
           ))}
         </ul>
       </section>
+      </div>
       <p className="quiet">HAPM {version}. The licences of HAProxy and the other parts are in the container, in /usr/share/licenses.</p>
     </>
   );
@@ -74,7 +76,7 @@ function Users({ users, username, reload }: { users: User[]; username: string; r
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   return (
-    <section>
+    <section className="glass block">
       <div className="title">
         <h2>Users</h2>
         <button
@@ -88,7 +90,7 @@ function Users({ users, username, reload }: { users: User[]; username: string; r
         </button>
       </div>
       <p>Every user can change everything.</p>
-      <ul className="history">
+      <ul className="rows">
         {users.map((user) => (
           <li key={user.id}>
             <strong>{user.username}</strong>
@@ -156,7 +158,7 @@ function Password({ username, reload }: { username: string; reload: () => Promis
   const { busy, error, run } = useAction();
   return (
     <form
-      className="narrow"
+      className="glass block narrow"
       onSubmit={(e) => {
         e.preventDefault();
         setDone(false);
@@ -205,7 +207,7 @@ function Backup({ username, reload }: { username: string; reload: () => Promise<
   const { busy, error, run } = useAction();
   return (
     <form
-      className="narrow"
+      className="glass block narrow"
       onSubmit={(e) => {
         e.preventDefault();
         void run(async () => {
@@ -255,17 +257,18 @@ export function Restore({ token }: { token?: string }) {
   const [file, setFile] = useState<File>();
   const [password, setPassword] = useState("");
   const { busy, error, run } = useAction();
+  const form = useRef<HTMLFormElement>(null);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
       if (!file) return;
       await api.restore(file, password, token?.trim());
       await restarted();
-      location.reload();
+      if (form.current) location.reload(); // otherwise the login page is there already
     });
   };
   return (
-    <form className="narrow" onSubmit={submit}>
+    <form className="narrow" ref={form} onSubmit={submit}>
       <Field label="Backup file">{(p) => <input {...p} type="file" onChange={(e) => setFile(e.target.files?.[0])} required />}</Field>
       <Field label="Password of the backup">
         {(p) => <input {...p} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="off" />}
