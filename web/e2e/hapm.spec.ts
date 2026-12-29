@@ -184,6 +184,24 @@ test("from first run to restore", async ({ page }) => {
   await live("second.test");
   expect((await visit("second.test")).status).toBe(201);
 
+  // A tab that missed a change cannot take it back by accident.
+  const tab = await page.context().newPage();
+  await tab.goto(page.url());
+  await expect(tab.locator(".node", { hasText: "two:80" })).toContainText("Up");
+  await tab.route("**/api/v1/status", (route) => route.abort());
+  await settings("two:80").click();
+  await panel.getByText("Pause").click();
+  await live("two:80");
+  await tab.getByRole("button", { name: /^Load balancing/ }).click();
+  await tab.getByRole("radio", { name: /^Round robin/ }).check();
+  await expect(tab.locator(".toast.error")).toContainText("something else has changed in the meantime");
+  await expect(tab.locator(".hub .caption")).toHaveText("Least connections");
+  await tab.close();
+  await expect(block("two:80")).toContainText("In maintenance");
+  await panel.getByText("Active").click();
+  await live("two:80");
+  await page.keyboard.press("Escape");
+
   // A TCP port in the same app.
   await page.getByRole("button", { name: "Add frontend" }).click();
   await page.getByRole("menuitem", { name: /^TCP port/ }).click();

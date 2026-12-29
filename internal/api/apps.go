@@ -50,6 +50,7 @@ func (s *Server) listApps(_ http.ResponseWriter, r *http.Request) (any, error) {
 		}
 		list = append(list, v)
 	}
+	answers(r, state.Revision)
 	return list, nil
 }
 

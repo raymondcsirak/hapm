@@ -1,6 +1,6 @@
 // Everything the UI knows, and how it stays up to date.
 import { useSyncExternalStore } from "react";
-import { type AccessList, ApiError, api, type Apply, type Certificate, type DNSAccount, type SavedApp, type Status, type TrafficData } from "./api";
+import { type AccessList, ApiError, api, type Apply, type Certificate, type DNSAccount, type SavedApp, type Status, type TrafficData, getRevision } from "./api";
 import { sample } from "./live";
 import { type App, type Draft, view } from "./model";
 
@@ -46,10 +46,15 @@ const failed = (e: unknown) => {
 
 /** Reads everything again, and returns whether that worked. Pages that save by themselves call it after a change. */
 export async function reload(also: Partial<State> = {}) {
+  const begun = saves;
   try {
-    const [apps, applies, accessLists, dnsAccounts, certificates] = await Promise.all([api.apps(), api.applies(), api.accessLists(), api.dnsAccounts(), api.certificates()]);
-    if (running > 1) set({ applies, ...also }); // the next change is already on the map
-    else set({ apps, applies, accessLists, dnsAccounts, certificates, loaded: true, error: "", ...also });
+    const [{ apps, show }, applies, accessLists, dnsAccounts, certificates] = await Promise.all([api.apps(), api.applies(), api.accessLists(), api.dnsAccounts(), api.certificates()]);
+    // The next change is already on the map.
+    if (running > 1 || (running && saves !== begun)) set({ applies, ...also });
+    else {
+      show();
+      set({ apps, applies, accessLists, dnsAccounts, certificates, loaded: true, error: "", ...also });
+    }
     return true;
   } catch (e) {
     failed(e);
@@ -62,7 +67,15 @@ async function loadStatus() {
     const status = await api.status();
     sample(status);
     // Someone else may have changed something, or the last try failed.
-    if (!running && (state.error || (state.status && state.status.worker !== status.worker))) void reload();
+    if (!running && (state.error || (state.loaded && status.revision !== getRevision()))) void reload();
+    // HAProxy takes a server as up until its first check is done. What the last
+    // check before the change said is a better guess.
+    for (const b of status.backends) {
+      const old = state.status?.backends.find((o) => o.backend_id === b.backend_id && o.service_id === b.service_id);
+      for (const x of b.servers) {
+        if (x.check === "INI" && x.status === "up") x.status = old?.servers.find((o) => o.address === x.address && o.port === x.port)?.status ?? "unknown";
+      }
+    }
     set({ status, error: "" });
   } catch (e) {
     set({ status: undefined }); // old health would be misleading
@@ -98,6 +111,7 @@ export function start(sessionLost: () => void) {
 // --- Changes ----------------------------------------------------------------
 
 let toasts = 0;
+let saves = 0;
 export const closeToast = () => set({ toast: undefined });
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -110,15 +124,19 @@ let running = 0;
  */
 export function save(request: () => Promise<unknown>, edit?: (apps: SavedApp[]) => SavedApp[], quiet?: boolean): Promise<string | undefined> {
   running++;
+  saves++;
   const id = ++toasts;
   set({ toast: { id, state: "busy", text: "Checking with HAProxy…" }, ...(edit ? { apps: edit(state.apps) } : {}) });
   const result = queue.then(async () => {
     try {
       await request();
+      const saved = getRevision();
       // The change is live, so the page must show it.
       while (!(await reload(quiet ? { draft: undefined } : {}))) await new Promise((resolve) => setTimeout(resolve, 1000));
       const last = state.applies[0];
-      set({ toast: { id, state: "done", text: last?.action ?? "Saved", undo: state.applies.find((a) => a.undo)?.id } });
+      const own = state.applies.find((a) => a.id === saved);
+      // Undo would take back the change of someone else if that came later.
+      set({ toast: { id, state: "done", text: own?.action ?? "Saved", undo: own === last ? state.applies.find((a) => a.undo)?.id : undefined } });
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) onSessionLost();
       await reload();

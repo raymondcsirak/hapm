@@ -197,6 +197,16 @@ wait_for demo.localhost "$http" 200
 [ "$(processes)" -eq 2 ] || fail "$(processes) processes after a crash"
 echo "ok: recovers from a crash while old processes have open connections"
 
+api POST /services '{"name": "Second", "port": 9001, "backend_id": 1}' >/dev/null
+docker exec -d "$id" sh -c 'sleep 300 | nc 127.0.0.1 9000'
+sleep 0.5
+api DELETE /services/2 >/dev/null
+api POST /services '{"name": "Second", "port": 9001, "backend_id": 1}' >/dev/null
+for _ in $(seq 20); do
+    docker exec "$id" sh -c 'printf "GET / HTTP/1.0\r\n\r\n" | nc -w 5 127.0.0.1 9001' | grep -q '200 OK' || fail "port 9001 does not answer"
+done
+echo "ok: a port can come back while an old process still has it"
+
 # --- Host networking: needs port 80 on this machine ---
 
 docker rm -f "$id" >/dev/null

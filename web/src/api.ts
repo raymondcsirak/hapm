@@ -36,6 +36,19 @@ export class ApiError extends Error {
 
 const client = createClient<paths>({ baseUrl: "/api/v1" });
 
+/** The revision that this page shows. A change is refused if there was another one since. */
+let revision = "";
+export const getRevision = () => Number(revision);
+const REVISION = "HAPM-Revision";
+client.use({
+  onRequest({ request }) {
+    if (request.method !== "GET" && revision) request.headers.set(REVISION, revision);
+  },
+  onResponse({ request, response }) {
+    if (request.method !== "GET") revision = response.headers.get(REVISION) ?? revision;
+  },
+});
+
 async function unwrap<T>(request: Promise<{ data?: T; error?: { error: string }; response: Response }>): Promise<T> {
   let result;
   try {
@@ -80,7 +93,13 @@ export const api = {
     );
   },
 
-  apps: () => unwrap(client.GET("/apps")) as Promise<SavedApp[]>,
+  /** Call show once the page shows these apps. */
+  apps: async () => {
+    const request = client.GET("/apps");
+    const apps = (await unwrap(request)) as SavedApp[];
+    const { response } = await request;
+    return { apps, show: () => void (revision = response.headers.get(REVISION) ?? "") };
+  },
   saveApp: (name: string, icon: string, appId?: number) =>
     appId
       ? unwrap(client.PUT("/apps/{id}", { ...id(appId), body: { name, icon } }))

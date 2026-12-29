@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { api } from "./api";
 import { AppDialog, summary } from "./Apps";
 import { Chart } from "./Chart";
-import { bytes, ms, num, rate, recent, series, serverLive } from "./live";
+import { appRate, bytes, ms, num, rate, recent, series, serverLive } from "./live";
 import { NetworkMap } from "./Map";
 import { type App, healthWord, host, trouble } from "./model";
 import { save, undo, useStore } from "./store";
@@ -66,7 +66,7 @@ export function AppPage({ app, full, setFull }: { app: App; full: boolean; setFu
 
       {app.fronts.some((f) => !f.draft) && (
         <section className="charts" aria-label="Traffic">
-          <Chart {...chart} title={http ? "Requests" : "Connections"} now={recent(past.requests)} values={past.requests} format={(v) => `${num(v)}/s`} />
+          <Chart {...chart} title={http ? "Requests" : "Connections"} now={appRate(app)} values={past.requests} format={(v) => `${num(v)}/s`} />
           {http && <Chart {...chart} title="Response time" now={recent(past.response)} values={past.response} format={(v) => (v ? ms(v) : "–")} />}
           <Chart {...chart} title="Data" now={recent(past.bytes)} values={past.bytes} format={(v) => `${bytes(v)}/s`} />
           {http && <Chart {...chart} title="Server errors" now={recent(past.errors)} values={past.errors} format={(v) => `${num(v)}/s`} tone="errors" />}

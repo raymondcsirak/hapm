@@ -95,6 +95,45 @@ func (p *Pipeline) preflightNew(ports []int) error {
 	}))
 }
 
+// openNew does the same before a change. If a port was in one of the last configs,
+// an old worker may still have it: those that did not get the signal to stop keep
+// their ports until their last connection is done. They have to go now.
+func (p *Pipeline) openNew(ctx context.Context, ports []int) error {
+	err := p.preflightNew(ports)
+	if err == nil || !p.hadNew(ports) {
+		return err
+	}
+	old, e := p.servingOldWorkers(ctx)
+	if e != nil || len(old) == 0 {
+		return err
+	}
+	if e := p.endWorkers(ctx, old, true); e != nil {
+		return errors.Join(err, e)
+	}
+	for end := time.Now().Add(time.Second); err != nil && time.Now().Before(end); {
+		time.Sleep(20 * time.Millisecond) // they need a moment
+		err = p.preflightNew(ports)
+	}
+	return err
+}
+
+// hadNew reports whether an earlier config had one of these ports, and the current
+// one has not. The newest generation is the one that is about to go live.
+func (p *Pipeline) hadNew(ports []int) bool {
+	open, err := p.currentPorts()
+	if err != nil {
+		return false
+	}
+	numbers, _ := p.generations()
+	for _, n := range numbers[:max(0, len(numbers)-1)] {
+		earlier, _ := readPorts(filepath.Join(p.Dir, "generations", strconv.Itoa(n)))
+		if slices.ContainsFunc(ports, func(port int) bool { return slices.Contains(earlier, port) && !slices.Contains(open, port) }) {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Pipeline) apply(ctx context.Context, files config.Files, ports []int, commit func() error) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -122,7 +161,7 @@ func (p *Pipeline) apply(ctx context.Context, files config.Files, ports []int, c
 	discard := func(err error) error {
 		return errors.Join(err, os.RemoveAll(filepath.Join(p.Dir, name)))
 	}
-	if err := p.preflightNew(ports); err != nil {
+	if err := p.openNew(ctx, ports); err != nil {
 		return discard(err)
 	}
 
@@ -156,8 +195,10 @@ func (p *Pipeline) apply(ctx context.Context, files config.Files, ports []int, c
 
 func (p *Pipeline) current() string { return filepath.Join(p.Dir, "current") }
 
-func (p *Pipeline) currentPorts() ([]int, error) {
-	data, err := os.ReadFile(filepath.Join(p.current(), portsFile))
+func (p *Pipeline) currentPorts() ([]int, error) { return readPorts(p.current()) }
+
+func readPorts(dir string) ([]int, error) {
+	data, err := os.ReadFile(filepath.Join(dir, portsFile))
 	if err != nil {
 		return nil, err
 	}

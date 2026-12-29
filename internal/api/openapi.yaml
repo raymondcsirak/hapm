@@ -5,6 +5,12 @@ info:
   description: >
     Every write goes live before the request returns. If HAProxy does not accept
     a change, nothing is saved and `error` says why.
+
+
+    A client that sends whole objects can overwrite what someone else changed in
+    the meantime. To prevent that, send the `HAPM-Revision` header of the last
+    answer that had one (`GET /apps`, or any change) with each change. HAPM
+    refuses it with status 409 if there was another change since.
 servers:
   - url: /api/v1
 security:
@@ -399,8 +405,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [worker, backends, hosts, services]
+                required: [revision, worker, backends, hosts, services]
                 properties:
+                  revision: { type: integer, description: Different after every change }
                   worker: { type: string }
                   backends:
                     type: array

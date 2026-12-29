@@ -245,13 +245,14 @@ func (s *Store) change(ctx context.Context, username string, edit func(*sql.Tx, 
 	if err != nil {
 		return err
 	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return err
+	}
+	state.Revision = int(id)
 	// A new certificate or password is not in the snapshot, so there is nothing to
 	// undo. The change before it still can be.
 	if !last.undone && string(snapshot) != last.snapshot {
-		id, err := result.LastInsertId()
-		if err != nil {
-			return err
-		}
 		if _, err := tx.Exec("UPDATE applies SET undo_id = id, undo_to = ? WHERE id = ?", last.id, id); err != nil {
 			return err
 		}
@@ -285,6 +286,10 @@ func (s *Store) load(tx *sql.Tx) (config.State, error) {
 		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'access_lists'), 0),
 		1 + coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'certificates'), 0)`).
 		Scan(&state.NextAppID, &state.NextBackendID, &state.NextHostID, &state.NextServiceID, &state.NextAccessListID, &state.NextCertificateID)
+	if err != nil {
+		return state, err
+	}
+	err = tx.QueryRow("SELECT coalesce(max(id), 0) FROM applies WHERE state IS NOT NULL").Scan(&state.Revision)
 	if err != nil {
 		return state, err
 	}

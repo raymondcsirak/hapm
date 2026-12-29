@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -36,6 +37,8 @@ type caller struct {
 	t    *testing.T
 	url  string
 	http *http.Client
+	// revision is the last one that an answer showed.
+	revision string
 }
 
 func newCaller(t *testing.T, s *Server) *caller {
@@ -46,7 +49,7 @@ func newCaller(t *testing.T, s *Server) *caller {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &caller{t, srv.URL + "/api/v1", &http.Client{Jar: jar, Timeout: 30 * time.Second}}
+	return &caller{t, srv.URL + "/api/v1", &http.Client{Jar: jar, Timeout: 30 * time.Second}, ""}
 }
 
 func (c *caller) do(want int, method, path, body string, headers ...string) string {
@@ -63,6 +66,7 @@ func (c *caller) do(want int, method, path, body string, headers ...string) stri
 		c.t.Fatal(err)
 	}
 	defer res.Body.Close()
+	c.revision = cmp.Or(res.Header.Get(revisionHeader), c.revision)
 	out, _ := io.ReadAll(res.Body)
 	if res.StatusCode != want {
 		c.t.Errorf("%s %s: got %d %s, want %d", method, path, res.StatusCode, out, want)
@@ -424,6 +428,19 @@ func TestApps(t *testing.T) {
 	if strings.Join(actions, "\n") != strings.Join(want, "\n") {
 		t.Errorf("history: got\n%s\nwant\n%s", strings.Join(actions, "\n"), strings.Join(want, "\n"))
 	}
+
+	// A change that is based on an old state is refused.
+	c.do(200, "GET", "/apps", "")
+	old := c.revision
+	c.do(200, "PUT", "/apps/3", `{"name": "One"}`, revisionHeader, old)
+	if c.revision == old {
+		t.Error("the answer does not show the new revision")
+	}
+	has("/status", `"revision":`+c.revision)
+	c.do(409, "PUT", "/apps/3", `{"name": "Two"}`, revisionHeader, old)
+	has("/apps", `"name":"One"`)
+	c.do(204, "POST", "/applies/"+c.revision+"/undo", "")
+	c.do(204, "DELETE", "/apps/3", "", revisionHeader, c.revision)
 }
 
 func TestDescribe(t *testing.T) {
