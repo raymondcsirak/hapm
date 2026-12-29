@@ -159,9 +159,11 @@ func run(t *testing.T, env []string, name string, args ...string) {
 	})
 }
 
+// waitFor waits up to two minutes. The ACME client looks for the result of each
+// domain again only after up to 7.5 seconds if the first look came too early.
 func waitFor(t *testing.T, what string, ready func() bool) {
 	t.Helper()
-	for range 600 {
+	for range 2400 {
 		if ready() {
 			return
 		}
