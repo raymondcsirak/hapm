@@ -424,3 +424,38 @@ func TestUndo(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// Accounts from when HAPM had other DNS providers stay, and can get a token.
+func TestOldDNSAccounts(t *testing.T) {
+	s, err := Open(t.Context(), filepath.Join(t.TempDir(), "hapm.db"), config.State{HTTPPort: 80, HTTPSPort: 443})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for provider, settings := range map[string]string{"cloudflare": `{"CF_DNS_API_TOKEN": "old"}`, "hetzner": `{"HETZNER_API_TOKEN": "x"}`} {
+		if _, err := s.db.Exec("INSERT INTO dns_credentials (name, provider, config) VALUES (?, ?, ?)", provider, provider, s.box.seal([]byte(settings))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tokens := func() map[string]string {
+		t.Helper()
+		list, err := s.DNSCredentials(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens := map[string]string{}
+		for _, c := range list {
+			tokens[c.Name] = c.Token
+			if _, err := s.SaveDNSCredential(t.Context(), DNSCredential{ID: c.ID, Name: c.Name, Token: "new"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return tokens
+	}
+	if got := tokens(); got["cloudflare"] != "old" || got["hetzner"] != "" {
+		t.Errorf("before: %v", got)
+	}
+	if got := tokens(); got["cloudflare"] != "new" || got["hetzner"] != "new" {
+		t.Errorf("after: %v", got)
+	}
+}

@@ -78,14 +78,17 @@ The dots on the lines are real requests. On a busy app they are a sample.
 
 Click a web address on the map. Under **Certificate** it has its own choice: none, a new one from Let's Encrypt, or one that is already there. Without a certificate it is plain HTTP, which is fine inside your network.
 
-For a certificate from Let's Encrypt, you prove that the domain is yours in one of two ways:
+For a certificate from Let's Encrypt, you prove that the domain is yours in one of three ways:
 
 | Way | Needs | Use it for |
 |---|---|---|
-| Through port 80 | The domain points to this machine, and port 80 is reachable from the internet | Most public sites |
-| Through DNS | An account at one of about 250 DNS providers, with an API key | Wildcards, and servers that the internet cannot reach |
+| HTTP check | The domain points to this machine, and port 80 is reachable from the internet | Most public sites |
+| HTTPS check | The domain points to this machine, and port 443 is reachable from the internet | Public sites where port 80 is closed, for example by the internet provider |
+| DNS check | Cloudflare runs the DNS of the domain | Wildcards, and servers that the internet cannot reach |
 
-Add the DNS account under **Certificates**. Give its key only the right to edit the DNS records of that domain. HAPM stores the key encrypted and never shows it again.
+The HTTPS check does not work for a domain with Cloudflare's proxy turned on (the orange cloud), because Cloudflare then answers on port 443 itself. Use the DNS check there.
+
+For the DNS check, first add a Cloudflare account under **Certificates**. It needs an [API token](https://dash.cloudflare.com/profile/api-tokens) with the permissions **Zone / Zone / Read** and **Zone / DNS / Edit**, for only the domains that HAPM should manage. HAPM stores the token encrypted and never shows it again. Other DNS providers are not supported.
 
 HAPM renews certificates by itself. **Certificates** shows when each one ends, and the reason if a renewal failed. It keeps trying, and the old certificate stays in use.
 
@@ -181,7 +184,7 @@ docker compose exec hapm hapm reset-password ann    # someone else
 
 ## Backup and restore
 
-**Settings** has a backup as one file, with apps, certificates and their keys, DNS accounts, users and the history. It is encrypted with a password that you choose. HAPM does not keep that password, so a backup without it is worthless.
+**Settings** has a backup as one file, with apps, certificates and their keys, Cloudflare accounts, users and the history. It is encrypted with a password that you choose. HAPM does not keep that password, so a backup without it is worthless.
 
 To restore on a new machine, install HAPM and choose **Restore a backup instead** on the setup page. In a running HAPM, the same is under **Settings**. HAPM checks the backup first and changes nothing if this machine cannot run it, for example because a port is taken. Afterwards, log in with a user from the backup.
 
@@ -218,7 +221,7 @@ Everything that must survive is in `/data`.
 | 502, or "plain HTTP request was sent to HTTPS port" | The backend speaks HTTPS. Turn that on in its settings |
 | A redirect loop | The backend redirects to HTTPS by itself. Make it trust `X-Forwarded-Proto`, or let HAPM connect to it with HTTPS |
 | "port … is not available" when saving | Another program has the port. `ss -ltnp` on the host shows which |
-| No certificate | **Certificates** has the answer of Let's Encrypt. Usually the domain does not point here yet, or port 80 is closed in the router |
+| No certificate | **Certificates** has the answer of Let's Encrypt. Usually the domain does not point here yet, or the port for the check (80 or 443) is closed in the router |
 
 ### "HAProxy did not stop its old processes"
 

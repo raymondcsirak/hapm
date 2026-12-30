@@ -347,21 +347,9 @@ paths:
         "204": { description: Deleted }
         default: { $ref: "#/components/responses/Error" }
 
-  /dns-providers:
-    get:
-      summary: DNS providers that can prove a domain, and their settings
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                type: array
-                items: { $ref: "#/components/schemas/DNSProvider" }
-        default: { $ref: "#/components/responses/Error" }
   /dns-credentials:
     get:
-      summary: List DNS accounts, without their secrets
+      summary: List Cloudflare accounts, without their tokens
       responses:
         "200":
           description: OK
@@ -372,7 +360,7 @@ paths:
                 items: { $ref: "#/components/schemas/DNSCredential" }
         default: { $ref: "#/components/responses/Error" }
     post:
-      summary: Add a DNS account
+      summary: Add a Cloudflare account
       requestBody: { $ref: "#/components/requestBodies/DNSCredential" }
       responses:
         "200": { $ref: "#/components/responses/DNSCredential" }
@@ -381,13 +369,13 @@ paths:
     parameters:
       - $ref: "#/components/parameters/ID"
     put:
-      summary: Replace a DNS account, including all its settings
+      summary: Replace a Cloudflare account, including its token
       requestBody: { $ref: "#/components/requestBodies/DNSCredential" }
       responses:
         "200": { $ref: "#/components/responses/DNSCredential" }
         default: { $ref: "#/components/responses/Error" }
     delete:
-      summary: Delete a DNS account that no certificate uses
+      summary: Delete a Cloudflare account that no certificate uses
       responses:
         "204": { description: Deleted }
         default: { $ref: "#/components/responses/Error" }
@@ -657,11 +645,10 @@ components:
         application/json:
           schema:
             type: object
-            required: [name, provider, config]
+            required: [name, token]
             properties:
               name: { type: string, maxLength: 100 }
-              provider: { type: string }
-              config: { type: object, additionalProperties: { type: string } }
+              token: { type: string, description: "A Cloudflare API token with the permissions Zone:Read and DNS:Edit" }
   responses:
     Error:
       description: The request failed
@@ -946,10 +933,11 @@ components:
           properties: { id: { type: integer } }
     Challenge:
       type: string
-      enum: [http-01, dns-01]
+      enum: [http-01, tls-alpn-01, dns-01]
       description: >
         How to prove a domain. http-01 needs port 80 to be reachable from the
-        internet. dns-01 needs a DNS account, and also works for wildcards.
+        internet, and tls-alpn-01 needs port 443. dns-01 needs a Cloudflare
+        account, and also works for wildcards.
     Certificate:
       type: object
       required: [id, source, domains, challenge, dns_credential_id, expires_at, status, error]
@@ -962,30 +950,12 @@ components:
         expires_at: { type: [string, "null"], format: date-time }
         status: { type: string, enum: [active, pending, failed] }
         error: { type: string, description: "Of the last attempt. An active certificate has one if its renewal failed" }
-    DNSProvider:
-      type: object
-      required: [code, name, url, fields]
-      properties:
-        code: { type: string }
-        name: { type: string }
-        url: { type: string, description: Documentation of the settings }
-        fields:
-          type: array
-          items:
-            type: object
-            required: [name, description, optional]
-            properties:
-              name: { type: string }
-              description: { type: string }
-              optional: { type: boolean }
     DNSCredential:
       type: object
-      required: [id, name, provider, fields]
+      required: [id, name]
       properties:
         id: { type: integer }
         name: { type: string }
-        provider: { type: string }
-        fields: { type: array, items: { type: string }, description: Names of the settings that are filled in }
     BackendStatus:
       type: object
       required: [backend_id, servers]

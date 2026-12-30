@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -91,18 +90,20 @@ func (s *Store) ACMEKey(ctx context.Context, directory string, create func() ([]
 	return key, err
 }
 
-// DNSCredential is an account at a DNS provider.
+// DNSCredential is an account at Cloudflare.
 type DNSCredential struct {
-	ID       int               `json:"id"`
-	Name     string            `json:"name"`
-	Provider string            `json:"provider"`
-	Config   map[string]string `json:"-"`
-	Fields   []string          `json:"fields"` // the names of the values in Config
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Token string `json:"-"` // empty if it was saved for another provider
 }
+
+// tokenKey is the name of the token in the encrypted settings. HAPM once had
+// accounts at other providers, with other settings.
+const tokenKey = "CF_DNS_API_TOKEN"
 
 // DNSCredentials returns all of them, by ID.
 func (s *Store) DNSCredentials(ctx context.Context) ([]DNSCredential, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT id, name, provider, config FROM dns_credentials ORDER BY id")
+	rows, err := s.db.QueryContext(ctx, "SELECT id, name, config FROM dns_credentials ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -111,21 +112,18 @@ func (s *Store) DNSCredentials(ctx context.Context) ([]DNSCredential, error) {
 	for rows.Next() {
 		var c DNSCredential
 		var sealed []byte
-		if err := rows.Scan(&c.ID, &c.Name, &c.Provider, &sealed); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &sealed); err != nil {
 			return nil, err
 		}
 		plain, err := s.box.open(sealed)
 		if err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal(plain, &c.Config); err != nil {
+		var settings map[string]string
+		if err := json.Unmarshal(plain, &settings); err != nil {
 			return nil, err
 		}
-		c.Fields = []string{}
-		for name := range c.Config {
-			c.Fields = append(c.Fields, name)
-		}
-		slices.Sort(c.Fields)
+		c.Token = settings[tokenKey]
 		list = append(list, c)
 	}
 	return list, rows.Err()
@@ -134,14 +132,14 @@ func (s *Store) DNSCredentials(ctx context.Context) ([]DNSCredential, error) {
 // SaveDNSCredential creates a credential if its ID is 0, and otherwise replaces
 // it. It returns the ID.
 func (s *Store) SaveDNSCredential(ctx context.Context, c DNSCredential) (int, error) {
-	plain, err := json.Marshal(c.Config)
+	plain, err := json.Marshal(map[string]string{tokenKey: c.Token})
 	if err != nil {
 		return 0, err
 	}
 	sealed := s.box.seal(plain)
 	err = s.write(ctx, func(tx *sql.Tx) error {
 		if c.ID == 0 {
-			res, err := tx.Exec("INSERT INTO dns_credentials (name, provider, config) VALUES (?, ?, ?)", c.Name, c.Provider, sealed)
+			res, err := tx.Exec("INSERT INTO dns_credentials (name, provider, config) VALUES (?, 'cloudflare', ?)", c.Name, sealed)
 			if err != nil {
 				return err
 			}
@@ -149,10 +147,10 @@ func (s *Store) SaveDNSCredential(ctx context.Context, c DNSCredential) (int, er
 			c.ID = int(id)
 			return err
 		}
-		res, err := tx.Exec("UPDATE dns_credentials SET name = ?, provider = ?, config = ? WHERE id = ?", c.Name, c.Provider, sealed, c.ID)
+		res, err := tx.Exec("UPDATE dns_credentials SET name = ?, provider = 'cloudflare', config = ? WHERE id = ?", c.Name, sealed, c.ID)
 		return found(res, err)
 	})
-	return c.ID, invalidIf(err, "UNIQUE constraint", "another DNS account has this name")
+	return c.ID, invalidIf(err, "UNIQUE constraint", "another Cloudflare account has this name")
 }
 
 // DeleteDNSCredential fails if a certificate still needs it. It returns the name.
@@ -164,7 +162,7 @@ func (s *Store) DeleteDNSCredential(ctx context.Context, id int) (name string, e
 		}
 		return err
 	})
-	return name, invalidIf(err, "FOREIGN KEY constraint", "a certificate still uses this DNS account")
+	return name, invalidIf(err, "FOREIGN KEY constraint", "a certificate still uses this Cloudflare account")
 }
 
 // found returns ErrNotFound if the statement changed nothing.

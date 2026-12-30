@@ -18,7 +18,7 @@ One image holds two long-running processes. Traffic never passes through the app
 
 - **s6-overlay** supervises both processes, so either can restart without the other.
 - **haproxy** runs in master-worker mode and reads `/data/haproxy/current/haproxy.cfg`.
-- **hapm** is a single Go binary that serves the API and the UI. It also answers HTTP-01 challenges, on a Unix socket. With host networking, an internal TCP port could clash with another service.
+- **hapm** is a single Go binary that serves the API and the UI. It also answers HTTP-01 and TLS-ALPN-01 challenges, on Unix sockets. With host networking, an internal TCP port could clash with another service.
 - Both run as the `haproxy` user. Only s6 and the start-up script, which fixes ownership of `/data`, run as root.
 - Sockets live in `/run/hapm`, are mode `600`, and are never published.
 
@@ -90,7 +90,7 @@ Drain and maintenance take the same path. HAProxy could change them through its 
 
 ## Traffic routing
 
-HAPM opens `:443` once a host has a certificate or a TCP service has domains. It is one TCP frontend. If a TCP service has domains, it reads the SNI, then either passes the raw connection to a passthrough backend or hands it to the TLS frontend over a Unix socket with PROXY protocol v2. That lets passthrough and terminated hosts share a port while keeping the client's address. The [reference config](reference/haproxy.cfg) shows it in full.
+HAPM opens `:443` once a host has a certificate, a TCP service has domains, or a certificate uses the TLS-ALPN-01 challenge. It is one TCP frontend. If a TCP service has domains, it reads the SNI, then either passes the raw connection to a passthrough backend or hands it to the TLS frontend over a Unix socket with PROXY protocol v2. That lets passthrough and terminated hosts share a port while keeping the client's address. The [reference config](reference/haproxy.cfg) shows it in full.
 
 An exact domain goes before a wildcard, whether it is passed on or served.
 
@@ -139,7 +139,15 @@ One worker in the app gets and renews certificates, one at a time.
 | `HAPM_ACME_DIRECTORY` | Another ACME authority. The default is Let's Encrypt |
 | `HAPM_DNS_SERVERS` | Servers to ask whether a DNS record is visible, such as `1.1.1.1`. Needed if your network has its own version of the domain, or blocks DNS to other servers |
 
-HTTP-01 challenges are intercepted only for domains whose certificates HAPM manages. Other hosts receive theirs, so an upstream can run its own ACME client.
+A certificate uses one of three challenges:
+
+| Challenge | How HAPM answers |
+|---|---|
+| HTTP-01 | HAProxy sends requests for `/.well-known/acme-challenge/` on `:80` to the app |
+| TLS-ALPN-01 | HAProxy sends connections on `:443` that offer the protocol `acme-tls/1` to the app, which answers with a self-signed certificate that holds the proof |
+| DNS-01 | The app adds a TXT record through Cloudflare's API, and removes it afterwards |
+
+HAProxy intercepts HTTP-01 and TLS-ALPN-01 only for domains whose certificates use that challenge. Other hosts and passed-on domains receive theirs, so an upstream can run its own ACME client.
 
 On a Docker network, servers can be container names. HAProxy starts even if a name does not resolve, looks it up again later, and keeps the last known address when a lookup fails.
 
@@ -156,7 +164,7 @@ On a Docker network, servers can be container names. HAProxy starts even if a na
 | `services` | app, name, enabled, backend, port or domains, proxy_protocol |
 | `certificates` | source (`acme` or `custom`), domains, challenge, dns_credential, encrypted chain and key, expires_at, error, next_attempt |
 | `acme_accounts` | authority, encrypted key |
-| `dns_credentials` | provider, encrypted values |
+| `dns_credentials` | name, encrypted Cloudflare token |
 | `access_lists` | name, allow and deny rules, users with password hashes, skip_password |
 | `users`, `sessions` | password hash; every user can do everything |
 | `applies` | action, error, state snapshot, user, time, app, undo_id, undo_to |
@@ -208,7 +216,7 @@ The admin UI controls all inbound traffic and holds private keys, so treat it as
 - **No default password.** First run prints a one-time setup token to the container log. `hapm reset-password` in the container replaces a forgotten password.
 - **Sessions** use HttpOnly, SameSite cookies, last 30 days, and are stored as hashes. Logins are limited to five per minute and address. Requests from other sites are refused.
 - **The admin port speaks plain HTTP**, so use it on a trusted network or through an SSH tunnel or VPN.
-- **Private keys, DNS accounts and ACME account keys** are encrypted in the database with `/data/secret.key`. The API never returns them. This protects a leaked database, not a leaked `/data` volume. The certificates in use are also in the current generation, readable only by the HAProxy user, because HAProxy needs them.
+- **Private keys, Cloudflare tokens and ACME account keys** are encrypted in the database with `/data/secret.key`. The API never returns them. This protects a leaked database, not a leaked `/data` volume. The certificates in use are also in the current generation, readable only by the HAProxy user, because HAProxy needs them.
 - **Forwarded headers** from clients are dropped, because anyone can send them.
 - **The advanced field** is limited to an allowlist of directives (decision 15). The check uses HAProxy's quoting rules, because a quoted section keyword passes a simple text filter and `haproxy -c`.
 - **Backups** hold every secret, so they are always encrypted, with a password that HAPM does not keep (decision 17). A download needs the user's own password again.

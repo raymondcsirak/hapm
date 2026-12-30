@@ -15,7 +15,6 @@ export type Status = Awaited<ReturnType<typeof api.status>>;
 export type Check = { challenge: Schemas["Challenge"]; dns_credential_id?: number };
 export type Certificate = Schemas["Certificate"];
 export type DNSAccount = Schemas["DNSCredential"];
-export type DNSProvider = Schemas["DNSProvider"];
 type Body<P extends keyof paths> = paths[P] extends { post: { requestBody: { content: { "application/json": infer B } } } } ? B : never;
 export type AccessList = Schemas["AccessList"];
 export type Redirect = Required<Schemas["Redirect"]>;
@@ -142,7 +141,6 @@ export const api = {
   retryCertificate: (certificateId: number) => unwrap(client.POST("/certificates/{id}/retry", id(certificateId))),
   deleteCertificate: (certificateId: number) => unwrap(client.DELETE("/certificates/{id}", id(certificateId))),
 
-  dnsProviders: () => unwrap(client.GET("/dns-providers")),
   dnsAccounts: () => unwrap(client.GET("/dns-credentials")),
   saveDNSAccount: (body: Body<"/dns-credentials">, accountId?: number) =>
     accountId

@@ -33,7 +33,7 @@ userlist {{access .ID}}
     user {{.Name}} password '{{.PasswordHash}}'
 {{- end}}
 {{end}}{{end}}
-{{- if or .TLSHosts .Passthrough}}
+{{- if or .TLSHosts .Passthrough .TLSChallenges}}
 frontend fe_tls
     mode tcp
     option tcplog
@@ -41,10 +41,15 @@ frontend fe_tls
 {{- if .IPv6}}
     bind :::{{.HTTPSPort}} v6only
 {{- end}}
-{{- if .Passthrough}}
+{{- if or .Passthrough .TLSChallenges}}
     tcp-request inspect-delay 5s
     tcp-request content set-var(txn.sni) req.ssl_sni,lower if { req.ssl_hello_type 1 }
     tcp-request content accept if { req.ssl_hello_type 1 }
+{{- end}}
+{{- if .TLSChallenges}}
+    use_backend be_acme_tls if { req.ssl_alpn acme-tls/1 } { var(txn.sni),map(maps/acme-tls.map) -m found }
+{{- end}}
+{{- if .Passthrough}}
     # A domain goes before a wildcard, whether it is passed on or served here.
     use_backend %[var(txn.sni),map(maps/passthrough.map)] if { var(txn.sni),map(maps/passthrough.map) -m found }
 {{- if .TLSHosts}}
@@ -103,6 +108,13 @@ frontend fe_http
 backend be_acme
     mode http
     server hapm unix@/run/hapm/acme.sock
+{{- if .TLSChallenges}}
+
+# The same on the HTTPS port, as a TLS handshake.
+backend be_acme_tls
+    mode tcp
+    server hapm unix@/run/hapm/acme-tls.sock
+{{- end}}
 
 backend be_default
     mode http

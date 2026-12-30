@@ -106,7 +106,6 @@ func (s *Server) routes() []route {
 		{"PUT /certificates/{id}/upload", s.replaceCertificate, false},
 		{"POST /certificates/{id}/retry", s.retryCertificate, false},
 		{"DELETE /certificates/{id}", s.deleteCertificate, false},
-		{"GET /dns-providers", s.listProviders, false},
 		{"GET /dns-credentials", s.listDNSCredentials, false},
 		{"POST /dns-credentials", s.createDNSCredential, false},
 		{"PUT /dns-credentials/{id}", s.updateDNSCredential, false},
@@ -417,8 +416,8 @@ func (s *Server) change(r *http.Request, edit func(*config.State) (action string
 		return edit(st)
 	}, s.apply(r))
 	if err != nil && strings.Contains(err.Error(), "FOREIGN KEY constraint") {
-		// The state has no DNS accounts, so only the database can tell.
-		return fail(http.StatusUnprocessableEntity, "this DNS account does not exist")
+		// The state has no Cloudflare accounts, so only the database can tell.
+		return fail(http.StatusUnprocessableEntity, "this Cloudflare account does not exist")
 	}
 	return err
 }

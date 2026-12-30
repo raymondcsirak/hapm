@@ -162,7 +162,7 @@ function HTTPS({ front }: { front: Front }) {
   const h = front.host!;
   const { certificates, dnsAccounts } = useStore();
   const [asking, setAsking] = useState(false);
-  const [check, setCheck] = useState<Check>(0);
+  const [check, setCheck] = useState<Check>("http-01");
   const current: Certificate | undefined = front.certificate;
   const uncovered = current ? h.domains.filter((d) => !covers(current, d)) : [];
   const covering = (id: string) => h.domains.every((d) => covers(certificates.find((c) => String(c.id) === id)!, d));

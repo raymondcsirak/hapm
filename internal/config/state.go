@@ -325,15 +325,15 @@ func (s State) Validate() error {
 			if !validDomain(d) {
 				bad("%q is not a valid domain", d)
 			}
-			if c.Source == SourceACME && c.Challenge == HTTP01 && strings.HasPrefix(d, "*") {
+			if c.Source == SourceACME && c.Challenge != DNS01 && strings.HasPrefix(d, "*") {
 				bad("a certificate for %q needs the DNS check", d)
 			}
 		}
-		if c.Source == SourceACME && c.Challenge != HTTP01 && c.Challenge != DNS01 {
-			bad("%q is not a way to prove a domain; use %s or %s", c.Challenge, HTTP01, DNS01)
+		if c.Source == SourceACME && c.Challenge != HTTP01 && c.Challenge != TLSALPN01 && c.Challenge != DNS01 {
+			bad("%q is not a way to prove a domain; use %s, %s or %s", c.Challenge, HTTP01, TLSALPN01, DNS01)
 		}
 		if (c.Challenge == DNS01) != (c.DNSCredentialID != 0) {
-			bad("the DNS check needs a DNS account, and only that")
+			bad("the DNS check needs a Cloudflare account, and only that")
 		}
 	}
 

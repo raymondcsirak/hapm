@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 	"text/template"
 )
@@ -45,7 +46,7 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 	}
 	files := Files{}
 	add := func(file, format string, args ...any) { files[file] += fmt.Sprintf(format+"\n", args...) }
-	for _, name := range []string{"domains", "wildcards", "backends", "https", "force-https", "hsts", "access", "acme", "passthrough", "passthrough-wildcards"} {
+	for _, name := range []string{"domains", "wildcards", "backends", "https", "force-https", "hsts", "access", "acme", "acme-tls", "passthrough", "passthrough-wildcards"} {
 		files["maps/"+name+".map"] = ""
 	}
 	issued := s.issued()
@@ -83,19 +84,21 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 			add("maps/hsts.map", "%s 1", key)
 		}
 	}
-	managed := map[string]bool{} // two certificates can have the same domain
+	managed := map[string]bool{} // two certificates can have the same domain and challenge
 	for _, c := range s.Certificates {
 		if used[c.ID] {
 			file := fmt.Sprintf("certs/%d.pem", c.ID)
 			files[file] = c.PEM
 			add("certs.list", "%s", file)
 		}
-		if c.Source == SourceACME && c.Challenge == HTTP01 {
-			for _, d := range c.Domains {
-				if !managed[d] {
-					managed[d] = true
-					add("maps/acme.map", "%s 1", d)
-				}
+		file := map[string]string{HTTP01: "maps/acme.map", TLSALPN01: "maps/acme-tls.map"}[c.Challenge]
+		if c.Source != SourceACME || file == "" {
+			continue
+		}
+		for _, d := range c.Domains {
+			if !managed[file+d] {
+				managed[file+d] = true
+				add(file, "%s 1", d)
 			}
 		}
 	}
@@ -116,11 +119,12 @@ func Render(s State, unresolved map[string]bool) (Files, error) {
 	var cfg strings.Builder
 	err := tmpl.Execute(&cfg, struct {
 		State
-		TLSHosts    bool
-		Passthrough bool
-		Redirects   []redirect
-		Unresolved  map[string]bool
-	}{s, len(used) > 0, passthrough, redirects, unresolved})
+		TLSHosts      bool
+		Passthrough   bool
+		TLSChallenges bool
+		Redirects     []redirect
+		Unresolved    map[string]bool
+	}{s, len(used) > 0, passthrough, s.tlsChallenges(), redirects, unresolved})
 	files["haproxy.cfg"] = cfg.String()
 	return files, err
 }
@@ -151,10 +155,16 @@ func (s State) issued() map[int]bool {
 	return ids
 }
 
+// tlsChallenges reports whether the certificate authority may ask on the HTTPS
+// port, also before there is anything else to serve there.
+func (s State) tlsChallenges() bool {
+	return slices.ContainsFunc(s.Certificates, func(c Certificate) bool { return c.Source == SourceACME && c.Challenge == TLSALPN01 })
+}
+
 // Ports lists the TCP ports HAProxy listens on for this state.
 func (s State) Ports() []int {
 	ports := []int{s.HTTPPort}
-	issued, https := s.issued(), false
+	issued, https := s.issued(), s.tlsChallenges()
 	for _, h := range s.Hosts {
 		https = https || h.Live() && issued[h.CertificateID]
 	}

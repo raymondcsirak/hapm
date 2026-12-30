@@ -8,7 +8,7 @@
 | Proxy hosts | One or more domains (including `*.example.com`) linked to a backend, WebSockets, force HTTPS, HSTS. A certificate is optional: a host without one is plain HTTP |
 | Backends | One or more servers, usable by any number of hosts in the same app |
 | Load balancing | Round robin, least connections, random, source address, URI; weights; health checks; sticky sessions; drain and maintenance |
-| Certificates | Let's Encrypt through HTTP-01 and DNS-01, wildcards, custom uploads, automatic renewal |
+| Certificates | Let's Encrypt through HTTP-01, TLS-ALPN-01 and DNS-01 with Cloudflare, wildcards, custom uploads, automatic renewal |
 | TCP services | Port to upstreams, and TLS passthrough by SNI on :443 |
 | Redirects | Domain to URL, with a choice of status code and path handling |
 | Access lists | Allow/deny by IP or CIDR, basic auth |
@@ -62,7 +62,7 @@ UI:
 
 - [x] HTTP-01 and custom certificates
 - [x] Renewal, tested against a local ACME server
-- [x] DNS-01 with every provider in lego
+- [x] DNS-01 with Cloudflare, and TLS-ALPN-01
 - [x] A certificate is a choice per host: none, automatic or uploaded
 - [x] Force HTTPS and HSTS
 - [x] HTTPS to servers, with the option to accept a self-signed certificate

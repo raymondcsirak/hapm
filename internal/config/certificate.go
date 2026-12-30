@@ -16,6 +16,7 @@ const (
 	SourceACME   = "acme"
 	SourceCustom = "custom"
 	HTTP01       = "http-01"
+	TLSALPN01    = "tls-alpn-01"
 	DNS01        = "dns-01"
 )
 

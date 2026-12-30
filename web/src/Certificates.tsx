@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type Certificate, type DNSAccount, type DNSProvider } from "./api";
+import { api, type Certificate, type DNSAccount } from "./api";
 import { expiresSoon, splitDomains } from "./model";
 import { reload, useStore } from "./store";
 import { Dialog, ErrorText, Field, useAction } from "./ui";
@@ -64,7 +64,7 @@ export function Certificates() {
                 <strong>{c.domains.join(", ")}</strong>
                 <CertificateState certificate={c} />
                 <span className="quiet">
-                  {c.source === "custom" ? "Uploaded" : `Automatic, ${account ? `DNS check with ${account.name}` : "HTTP check"}`}.{" "}
+                  {c.source === "custom" ? "Uploaded" : `Automatic, ${account ? `DNS check with ${account.name}` : c.challenge === "tls-alpn-01" ? "HTTPS check" : "HTTP check"}`}.{" "}
                   {users.length > 0
                     ? `Used by ${users.map((h) => h.domains[0]).join(", ")}.`
                     : c.source === "custom"
@@ -113,13 +113,13 @@ export function Certificates() {
       </ul>
 
       <div className="title section">
-        <h2>DNS accounts</h2>
-        <button onClick={() => setOpen("account")}>Add DNS account</button>
+        <h2>Cloudflare accounts</h2>
+        <button onClick={() => setOpen("account")}>Add Cloudflare account</button>
       </div>
       {dnsAccounts.length === 0 && (
         <p className="glass block empty">
-          With an account at your DNS provider, HAPM can get certificates for wildcards such as *.example.com, and for addresses that cannot be
-          reached from the internet.
+          If Cloudflare runs the DNS of your domain, HAPM can use it to get certificates for wildcards such as *.example.com, and for addresses
+          that cannot be reached from the internet.
         </p>
       )}
       <ul className="glass block rows">
@@ -127,7 +127,6 @@ export function Certificates() {
           <li key={a.id}>
             <div className="from">
               <strong>{a.name}</strong>
-              <span className="quiet">{a.fields.join(", ")}</span>
             </div>
             <div className="row-actions">
               <button onClick={() => setEditingAccount(a)} aria-label={`Edit ${a.name}`}>
@@ -173,39 +172,49 @@ export function Certificates() {
             await reload();
           }}
         >
-          <p>HAPM forgets its settings. Nothing changes at the DNS provider.</p>
+          <p>HAPM forgets its token. Nothing changes at Cloudflare.</p>
         </Dialog>
       )}
     </>
   );
 }
 
-/** 0 is the HTTP check. Otherwise it is the ID of a DNS account. */
-export type Check = number;
+/** A challenge that needs no account, or the ID of a Cloudflare account. */
+export type Check = "http-01" | "tls-alpn-01" | number;
 export const checkInput = (check: Check) =>
-  check ? { challenge: "dns-01" as const, dns_credential_id: check } : { challenge: "http-01" as const };
+  typeof check === "number" ? { challenge: "dns-01" as const, dns_credential_id: check } : { challenge: check };
 
 export function CheckField({ domains, accounts, value, onChange }: { domains: string[]; accounts: DNSAccount[]; value: Check; onChange: (c: Check) => void }) {
   const wildcard = domains.some((d) => d.startsWith("*"));
   const first = accounts[0]?.id;
+  const dns = typeof value === "number";
   useEffect(() => {
-    if (wildcard && value === 0 && first) onChange(first);
-  }, [wildcard, value, first, onChange]);
+    if (wildcard && !dns && first) onChange(first);
+  }, [wildcard, dns, first, onChange]);
   return (
     <Field
       label="How to prove that the domain is yours"
       hint={
         wildcard && !first
-          ? "A wildcard needs a DNS check. Add a DNS account on the Certificates page first."
-          : value
-            ? "HAPM adds a DNS record for a moment. The address does not have to be reachable from the internet."
-            : "The domain must point to this machine, and port 80 must be reachable from the internet."
+          ? "A wildcard needs a DNS check. Add a Cloudflare account on the Certificates page first."
+          : dns
+            ? "HAPM adds a DNS record at Cloudflare for a moment. The address does not have to be reachable from the internet."
+            : value === "http-01"
+              ? "The domain must point to this machine, and port 80 must be reachable from the internet."
+              : "The domain must point to this machine, and port 443 must be reachable from the internet. It does not work through Cloudflare's proxy."
       }
     >
       {(p) => (
-        <select {...p} value={value} onChange={(e) => onChange(Number(e.target.value))}>
-          <option value={0} disabled={wildcard}>
+        <select
+          {...p}
+          value={value}
+          onChange={(e) => onChange(e.target.value === "http-01" || e.target.value === "tls-alpn-01" ? e.target.value : Number(e.target.value))}
+        >
+          <option value="http-01" disabled={wildcard}>
             HTTP check
+          </option>
+          <option value="tls-alpn-01" disabled={wildcard}>
+            HTTPS check
           </option>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
@@ -220,7 +229,7 @@ export function CheckField({ domains, accounts, value, onChange }: { domains: st
 
 function RequestDialog({ accounts, onClose }: { accounts: DNSAccount[]; onClose: () => void }) {
   const [domains, setDomains] = useState("");
-  const [check, setCheck] = useState<Check>(0);
+  const [check, setCheck] = useState<Check>("http-01");
   return (
     <Dialog
       title="Request certificate"
@@ -298,85 +307,43 @@ function PEMField({ label, hint, value, onChange }: { label: string; hint: strin
 }
 
 function AccountDialog({ account, onClose }: { account?: DNSAccount; onClose: () => void }) {
-  const [providers, setProviders] = useState<DNSProvider[]>([]);
   const [name, setName] = useState(account?.name ?? "");
-  const [code, setCode] = useState(account?.provider ?? "");
-  const [values, setValues] = useState<Record<string, string>>({});
-  const loading = useAction();
-  useEffect(() => void loading.run(async () => setProviders(await api.dnsProviders())), []);
-  const provider = providers.find((p) => p.code === code);
-  const fields = (optional: boolean) =>
-    provider?.fields
-      .filter((f) => f.optional === optional)
-      .map((f) => (
-        <Field key={f.name} label={f.description || f.name} hint={f.name}>
-          {(p) => (
-            <input
-              {...p}
-              type={/KEY|TOKEN|SECRET|PASS/.test(f.name) ? "password" : "text"}
-              value={values[f.name] ?? ""}
-              onChange={(e) => setValues({ ...values, [f.name]: e.target.value })}
-              autoComplete="new-password"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-          )}
-        </Field>
-      ));
+  const [token, setToken] = useState("");
   return (
     <Dialog
-      title={account ? `Edit ${account.name}` : "Add DNS account"}
+      title={account ? `Edit ${account.name}` : "Add Cloudflare account"}
       submit={account ? "Save" : "Add"}
       onClose={onClose}
       onSubmit={async () => {
-        const config = Object.fromEntries(Object.entries(values).filter(([, v]) => v));
-        await api.saveDNSAccount({ name: name.trim() || (provider?.name ?? ""), provider: code, config }, account?.id);
+        await api.saveDNSAccount({ name: name.trim() || "Cloudflare", token }, account?.id);
         await reload();
       }}
     >
-      <ErrorText>{loading.error}</ErrorText>
-      <Field label="Provider">
+      <p>
+        Create a token on Cloudflare's{" "}
+        <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">
+          API tokens page
+        </a>
+        . It needs the permissions Zone / Zone / Read and Zone / DNS / Edit, for only the domains that HAPM should manage.
+      </p>
+      <Field label="API token" hint={account ? "The saved token is not shown. Fill in a token to change this account." : "HAPM stores it encrypted and does not show it again."}>
         {(p) => (
-          <select
+          <input
             {...p}
-            value={code}
+            type="password"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
             required
-            onChange={(e) => {
-              setCode(e.target.value);
-              setValues({});
-            }}
-          >
-            <option value="">Choose one</option>
-            {providers.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            autoFocus
+            autoComplete="new-password"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
         )}
       </Field>
       <Field label="Name">
-        {(p) => <input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder={provider?.name} maxLength={100} autoComplete="off" />}
+        {(p) => <input {...p} value={name} onChange={(e) => setName(e.target.value)} placeholder="Cloudflare" maxLength={100} autoComplete="off" />}
       </Field>
-      {provider && (
-        <>
-          <p className="hint">
-            {account && "Saved settings are not shown. Fill them in again to change this account. "}
-            Many providers offer several ways to log in, so not every field is needed. See the{" "}
-            <a href={provider.url} target="_blank" rel="noreferrer">
-              notes for {provider.name}
-            </a>
-            .
-          </p>
-          {fields(false)}
-          {provider.fields.some((f) => f.optional) && (
-            <details>
-              <summary>More settings</summary>
-              <div className="stack">{fields(true)}</div>
-            </details>
-          )}
-        </>
-      )}
     </Dialog>
   );
 }
