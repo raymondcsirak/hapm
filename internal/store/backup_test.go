@@ -21,7 +21,7 @@ func TestBackupAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := source.SaveDNSCredential(ctx, DNSCredential{Name: "DNS", Provider: "cloudflare", Config: map[string]string{"CF_DNS_API_TOKEN": "token"}}); err != nil {
+	if _, err := source.SaveDNSCredential(ctx, DNSCredential{Name: "DNS", Token: "token"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := source.Change(ctx, "me", add("app", "a.test"), applyOK); err != nil {

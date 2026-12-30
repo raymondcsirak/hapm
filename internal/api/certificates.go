@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/raymondcsirak/hapm/internal/acme"
 	"github.com/raymondcsirak/hapm/internal/config"
 	"github.com/raymondcsirak/hapm/internal/store"
 )
@@ -174,11 +173,7 @@ func findCertificate(st *config.State, id int) (int, error) {
 	return i, nil
 }
 
-// --- DNS accounts -----------------------------------------------------------
-
-func (s *Server) listProviders(http.ResponseWriter, *http.Request) (any, error) {
-	return acme.Providers(), nil
-}
+// --- Cloudflare accounts ----------------------------------------------------
 
 func (s *Server) listDNSCredentials(_ http.ResponseWriter, r *http.Request) (any, error) {
 	return s.Store.DNSCredentials(r.Context())
@@ -198,25 +193,24 @@ func (s *Server) updateDNSCredential(_ http.ResponseWriter, r *http.Request) (an
 
 func (s *Server) saveDNSCredential(r *http.Request, id int) (any, error) {
 	var in struct {
-		Name     string            `json:"name"`
-		Provider string            `json:"provider"`
-		Config   map[string]string `json:"config"`
+		Name  string `json:"name"`
+		Token string `json:"token"`
 	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
 	}
-	in.Name = strings.TrimSpace(in.Name)
+	in.Name, in.Token = strings.TrimSpace(in.Name), strings.TrimSpace(in.Token)
 	if in.Name == "" || len(in.Name) > 100 {
 		return nil, fail(http.StatusUnprocessableEntity, "the name must have 1 to 100 characters")
 	}
-	if err := acme.CheckConfig(in.Provider, in.Config); err != nil {
-		return nil, &store.InvalidError{Err: err}
+	if in.Token == "" || strings.ContainsFunc(in.Token, func(r rune) bool { return r <= ' ' || r > '~' }) {
+		return nil, fail(http.StatusUnprocessableEntity, "this is not a Cloudflare API token")
 	}
-	action := "Update DNS account "
+	action := "Update Cloudflare account "
 	if id == 0 {
-		action = "Add DNS account "
+		action = "Add Cloudflare account "
 	}
-	id, err := s.Store.SaveDNSCredential(r.Context(), store.DNSCredential{ID: id, Name: in.Name, Provider: in.Provider, Config: in.Config})
+	id, err := s.Store.SaveDNSCredential(r.Context(), store.DNSCredential{ID: id, Name: in.Name, Token: in.Token})
 	if err != nil {
 		return nil, err
 	}
@@ -230,7 +224,7 @@ func (s *Server) saveDNSCredential(r *http.Request, id int) (any, error) {
 			return c, nil
 		}
 	}
-	return nil, errors.New("the DNS account is gone")
+	return nil, errors.New("the Cloudflare account is gone")
 }
 
 func (s *Server) deleteDNSCredential(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -242,6 +236,6 @@ func (s *Server) deleteDNSCredential(_ http.ResponseWriter, r *http.Request) (an
 	if err != nil {
 		return nil, err
 	}
-	s.logActivity(r, username(r), "Delete DNS account "+name)
+	s.logActivity(r, username(r), "Delete Cloudflare account "+name)
 	return nil, nil
 }

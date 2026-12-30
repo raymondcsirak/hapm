@@ -532,6 +532,7 @@ func TestCertificates(t *testing.T) {
 
 	// Automatic, together with a host. Nothing works on it in this test.
 	c.do(422, "POST", "/hosts", `{"domains": ["*.b.test"], "certificate": {"challenge": "http-01"}, "backend_id": 1}`)
+	c.do(422, "POST", "/hosts", `{"domains": ["*.b.test"], "certificate": {"challenge": "tls-alpn-01"}, "backend_id": 1}`)
 	c.do(422, "POST", "/hosts", `{"domains": ["b.test"], "certificate": {"challenge": "dns-01", "dns_credential_id": 5}, "backend_id": 1}`)
 	woken = 0
 	c.do(200, "POST", "/hosts", `{"domains": ["B.test"], "certificate": {"challenge": "http-01"}, "force_https": true, "backend_id": 1}`)
@@ -565,12 +566,10 @@ func TestCertificates(t *testing.T) {
 		t.Errorf("rolling back to a deleted certificate: %s", got)
 	}
 
-	// DNS accounts.
-	if got := c.do(200, "GET", "/dns-providers", ""); !strings.Contains(got, `"CF_DNS_API_TOKEN"`) {
-		t.Error("Cloudflare is missing")
-	}
-	c.do(422, "POST", "/dns-credentials", `{"name": "x", "provider": "exec", "config": {"EXEC_PATH": "/bin/sh"}}`)
-	account := `{"name": "CF", "provider": "cloudflare", "config": {"CF_DNS_API_TOKEN": "s3cr3t"}}`
+	// Cloudflare accounts.
+	c.do(422, "POST", "/dns-credentials", `{"name": "x", "token": " "}`)
+	c.do(422, "POST", "/dns-credentials", `{"name": "x", "token": "a\nb"}`)
+	account := `{"name": "CF", "token": "s3cr3t"}`
 	c.do(200, "POST", "/dns-credentials", account)
 	c.do(422, "POST", "/dns-credentials", account)
 	c.do(200, "PUT", "/dns-credentials/1", account)

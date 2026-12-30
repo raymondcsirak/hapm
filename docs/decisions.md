@@ -26,6 +26,7 @@
 | 20 | Everything belongs to an app | Agreed |
 | 21 | Changes go live at once, with undo | Agreed |
 | 22 | A map without a graph library | Proposed |
+| 23 | Cloudflare is the only DNS provider | Agreed |
 
 ### 2. The database owns the config
 
@@ -37,11 +38,11 @@ HAProxy's Data Plane API edits an existing config through REST. HAPM already gen
 
 ### 4. Go backend, React and TypeScript UI
 
-Go gives one static binary with the UI embedded, a small image, and lego as a library. A TypeScript backend would mean one language throughout, but it adds a Node runtime and needs lego as an external program. Rust was considered too: traffic never passes through the app, so its speed does not help, and its ACME libraries cover far fewer DNS providers than lego.
+Go gives one static binary with the UI embedded, a small image, and lego as a library. A TypeScript backend would mean one language throughout, but it adds a Node runtime and needs lego as an external program. Rust was considered too: traffic never passes through the app, so its speed does not help.
 
 ### 5. lego for certificates
 
-lego supports many DNS providers, which homelab users need for wildcards. HAProxy's own ACME client is still experimental. The cost is size: all providers together make the binary about 67 MB. Two of lego's providers are left out, because they run a program or wait for a person.
+lego handles all three challenges and Cloudflare's API. HAProxy's own ACME client is still experimental. Only lego's Cloudflare provider is built in (decision 23), because all of them together made the binary about 67 MB.
 
 ### 6. HAProxy 3.4 LTS
 
@@ -122,3 +123,7 @@ The dots on the wires come from HAProxy's counters, which the UI reads every two
 | Question | Recommendation | Needed by |
 |---|---|---|
 | Is the name free? | "hapm" is short, but check for clashes on Docker Hub and GitHub. | Before the first release |
+
+### 23. Cloudflare is the only DNS provider
+
+HAPM first offered every DNS provider in lego, about 250, and nobody could test them. It now has the challenges that can be tested: HTTP-01, TLS-ALPN-01 and DNS-01 with Cloudflare. Accounts at other providers stay in the database without a usable token, and their certificates show an error until the account gets a Cloudflare token or the certificate is replaced. Another provider can come back when someone can test it.

@@ -25,6 +25,7 @@ func sample() State {
 			{ID: 2, Source: SourceACME, Challenge: HTTP01, Domains: []string{"pending.example.com"}},
 			{ID: 3, Source: SourceCustom, Domains: []string{"*.example.com", "*.wild.example.com"}, PEM: "(certificate 3)\n"},
 			{ID: 4, Source: SourceCustom, Domains: []string{"unused.example.com"}, PEM: "(certificate 4)\n"},
+			{ID: 5, Source: SourceACME, Challenge: TLSALPN01, Domains: []string{"tls.example.com"}},
 		},
 		Backends: []Backend{
 			{ID: 1, Name: "App", Balance: "roundrobin", Servers: []Server{{Address: "my_app", Port: 8080, Weight: 3}, {Address: "10.0.0.5", Port: 80, Weight: 1}}},
@@ -186,6 +187,7 @@ func TestValidateRejects(t *testing.T) {
 		"forced without HTTPS":              func(s *State) { s.Hosts[0].ForceHTTPS = true },
 		"HSTS without force":                func(s *State) { s.Hosts[4].ForceHTTPS = false },
 		"wildcard by HTTP":                  func(s *State) { s.Certificates[1].Domains = []string{"*.example.com"} },
+		"wildcard by HTTPS":                 func(s *State) { s.Certificates[4].Domains = []string{"*.example.com"} },
 		"DNS without account":               func(s *State) { s.Certificates[1].Challenge = DNS01 },
 		"unknown challenge":                 func(s *State) { s.Certificates[1].Challenge = "x" },
 		"newline in certificate domain":     func(s *State) { s.Certificates[1].Domains = []string{"a.com 1\nb.com"} },
@@ -207,6 +209,25 @@ func TestChallengeDomains(t *testing.T) {
 	}
 	if got, want := files["maps/acme.map"], "secure.example.com 1\nwww.pending.example.com 1\npending.example.com 1\n"; got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	if got, want := files["maps/acme-tls.map"], "tls.example.com 1\n"; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// The HTTPS port must be open for the challenge before anything is served there.
+func TestTLSChallengeOpensPort(t *testing.T) {
+	s := State{HTTPPort: 80, HTTPSPort: 443, Certificates: []Certificate{{ID: 1, Source: SourceACME, Challenge: TLSALPN01, Domains: []string{"a.test"}}}}
+	files, err := Render(s, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(s.Ports(), 443) || !strings.Contains(files["haproxy.cfg"], "bind :443\n") {
+		t.Errorf("port 443 is closed: %v\n%s", s.Ports(), files["haproxy.cfg"])
+	}
+	s.Certificates[0].Challenge = HTTP01
+	if slices.Contains(s.Ports(), 443) {
+		t.Error("port 443 is open for nothing")
 	}
 }
 

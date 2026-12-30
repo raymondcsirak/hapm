@@ -38,6 +38,7 @@ const (
 	masterSocket = "/run/hapm/master.sock"
 	statsSocket  = "/run/hapm/haproxy.sock"
 	acmeSocket   = "/run/hapm/acme.sock"
+	acmeTLS      = "/run/hapm/acme-tls.sock"
 )
 
 // version is set by the build.
@@ -150,18 +151,28 @@ func serve(ctx context.Context, p *apply.Pipeline) error {
 	return nil
 }
 
-// serveChallenges answers Let's Encrypt on a socket that HAProxy connects to.
-func serveChallenges(h http.Handler) (stop func(), err error) {
-	if err := os.Remove(acmeSocket); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	l, err := net.Listen("unix", acmeSocket)
+// serveChallenges answers Let's Encrypt on two sockets that HAProxy connects to.
+func serveChallenges(m *acme.Manager) (stop func(), err error) {
+	l, err := listen(acmeSocket)
 	if err != nil {
 		return nil, err
 	}
-	srv := &http.Server{Handler: h, ReadTimeout: 10 * time.Second}
+	tls, err := listen(acmeTLS)
+	if err != nil {
+		l.Close()
+		return nil, err
+	}
+	srv := &http.Server{Handler: m, ReadTimeout: 10 * time.Second}
 	go srv.Serve(l)
-	return func() { srv.Close() }, nil
+	go m.ServeTLS(tls)
+	return func() { srv.Close(); tls.Close() }, nil
+}
+
+func listen(socket string) (net.Listener, error) {
+	if err := os.Remove(socket); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	return net.Listen("unix", socket)
 }
 
 func resetPassword(ctx context.Context, name string) error {

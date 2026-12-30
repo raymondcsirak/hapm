@@ -8,6 +8,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -15,8 +16,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -26,9 +25,10 @@ import (
 	"github.com/go-acme/lego/v5/certcrypto"
 	"github.com/go-acme/lego/v5/certificate"
 	"github.com/go-acme/lego/v5/challenge/dns01"
+	"github.com/go-acme/lego/v5/challenge/tlsalpn01"
 	"github.com/go-acme/lego/v5/lego"
 	legolog "github.com/go-acme/lego/v5/log"
-	"github.com/go-acme/lego/v5/providers/dns"
+	"github.com/go-acme/lego/v5/providers/dns/cloudflare"
 	"github.com/go-acme/lego/v5/registration"
 
 	"github.com/raymondcsirak/hapm/internal/config"
@@ -48,17 +48,20 @@ type Manager struct {
 	// system's resolver finds the authoritative servers, which fails on a network
 	// that blocks DNS or has its own version of the domain.
 	DNSServers []string
+	// Cloudflare is the address of its API. Only tests set it.
+	Cloudflare string
 
-	wake    chan struct{}
-	mu      sync.Mutex
-	answers map[string]string // HTTP-01 token -> answer
+	wake         chan struct{}
+	mu           sync.Mutex
+	answers      map[string]string           // HTTP-01 token -> answer
+	certificates map[string]*tls.Certificate // TLS-ALPN-01 domain -> answer
 }
 
 // New returns a Manager. Run does the work.
 func New(s *store.Store, apply func(context.Context, config.State, func() error) error, directory string) *Manager {
 	legolog.SetDefault(slog.New(slog.DiscardHandler)) // it may log the token of a DNS account
 	return &Manager{Store: s, Apply: apply, Directory: directory, Agent: "hapm",
-		wake: make(chan struct{}, 1), answers: map[string]string{}}
+		wake: make(chan struct{}, 1), answers: map[string]string{}, certificates: map[string]*tls.Certificate{}}
 }
 
 // Wake makes Run look for work now.
@@ -157,19 +160,23 @@ func (m *Manager) get(ctx context.Context, c config.Certificate) (err error) {
 	if err != nil {
 		return err
 	}
-	if c.Challenge == config.DNS01 {
-		account, lookupErr := m.dnsCredential(ctx, c.DNSCredentialID)
+	switch c.Challenge {
+	case config.HTTP01:
+		err = client.Challenge.SetHTTP01Provider(m)
+	case config.TLSALPN01:
+		err = client.Challenge.SetTLSALPN01Provider(tlsProvider{m})
+	case config.DNS01:
+		token, lookupErr := m.dnsToken(ctx, c.DNSCredentialID)
 		if lookupErr != nil {
 			return lookupErr
 		}
-		// Some providers put a token in the URL, and errors name the URL.
-		defer func() { err = hide(err, account.Config) }()
-		cleanup, err := m.useDNS(client, account)
-		defer cleanup()
-		if err != nil {
-			return err
-		}
-	} else if err := client.Challenge.SetHTTP01Provider(m); err != nil {
+		// The error is stored and shown, and may quote Cloudflare's answer.
+		defer func() { err = hide(err, token) }()
+		err = m.useDNS(client, token)
+	default:
+		err = fmt.Errorf("%q is not a way to prove a domain", c.Challenge)
+	}
+	if err != nil {
 		return err
 	}
 	// With a known key, this returns the existing account.
@@ -192,52 +199,38 @@ func (m *Manager) get(ctx context.Context, c config.Certificate) (err error) {
 	}, m.Apply)
 }
 
-func (m *Manager) dnsCredential(ctx context.Context, id int) (store.DNSCredential, error) {
+func (m *Manager) dnsToken(ctx context.Context, id int) (string, error) {
 	list, err := m.Store.DNSCredentials(ctx)
 	if err != nil {
-		return store.DNSCredential{}, err
+		return "", err
 	}
 	i := slices.IndexFunc(list, func(c store.DNSCredential) bool { return c.ID == id })
 	if i < 0 {
-		return store.DNSCredential{}, errors.New("the DNS account does not exist any more")
+		return "", errors.New("the Cloudflare account does not exist any more")
 	}
-	return list[i], CheckConfig(list[i].Provider, list[i].Config)
+	if list[i].Token == "" { // saved when HAPM still had other DNS providers
+		return "", fmt.Errorf("the account %q has no Cloudflare API token; edit it to add one", list[i].Name)
+	}
+	return list[i].Token, nil
 }
 
-// hide removes the settings of a DNS account from an error.
-func hide(err error, config map[string]string) error {
+// hide removes a secret from an error.
+func hide(err error, secret string) error {
 	if err == nil {
 		return nil
 	}
-	text := err.Error()
-	for _, value := range config {
-		if len(value) >= 6 {
-			text = strings.ReplaceAll(text, value, "***")
-			text = strings.ReplaceAll(text, url.QueryEscape(value), "***")
-		}
-	}
-	return errors.New(text)
+	return errors.New(strings.ReplaceAll(err.Error(), secret, "***"))
 }
 
-// useDNS sets the DNS provider. lego takes its settings from the environment,
-// so they stay there until cleanup. Only one certificate is requested at a time.
-func (m *Manager) useDNS(client *lego.Client, account store.DNSCredential) (cleanup func(), err error) {
-	cleanup = func() {
-		for name := range account.Config {
-			os.Unsetenv(name)
-		}
-	}
-	for name, value := range account.Config {
-		if err := os.Setenv(name, value); err != nil {
-			return cleanup, err
-		}
-	}
-	provider, err := dns.NewDNSChallengeProviderByName(account.Provider)
+func (m *Manager) useDNS(client *lego.Client, token string) error {
+	cfg := cloudflare.NewDefaultConfig()
+	cfg.AuthToken, cfg.BaseURL = token, m.Cloudflare
+	provider, err := cloudflare.NewDNSProviderConfig(cfg)
 	if err != nil {
-		return cleanup, err
+		return err
 	}
 	if len(m.DNSServers) == 0 {
-		return cleanup, client.Challenge.SetDNS01Provider(provider)
+		return client.Challenge.SetDNS01Provider(provider)
 	}
 	options := dns01.NewOptions()
 	for _, s := range m.DNSServers {
@@ -247,7 +240,7 @@ func (m *Manager) useDNS(client *lego.Client, account store.DNSCredential) (clea
 		options.RecursiveNameservers = append(options.RecursiveNameservers, s)
 	}
 	dns01.SetDefaultClient(dns01.NewClient(options))
-	return cleanup, client.Challenge.SetDNS01Provider(provider, dns01.DisableAuthoritativeNssPropagationRequirement())
+	return client.Challenge.SetDNS01Provider(provider, dns01.DisableAuthoritativeNssPropagationRequirement())
 }
 
 type account struct {
@@ -289,4 +282,55 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/plain")
 	fmt.Fprint(w, answer)
+}
+
+// --- TLS-ALPN-01 ------------------------------------------------------------
+
+// tlsProvider keeps the certificates that prove a domain on the HTTPS port. They
+// are self-signed, and only the certificate authority ever asks for them.
+type tlsProvider struct{ m *Manager }
+
+func (p tlsProvider) Present(_ context.Context, domain, _, answer string) error {
+	c, err := tlsalpn01.ChallengeCert(domain, answer)
+	if err != nil {
+		return err
+	}
+	p.m.mu.Lock()
+	defer p.m.mu.Unlock()
+	p.m.certificates[domain] = c
+	return nil
+}
+
+func (p tlsProvider) CleanUp(_ context.Context, domain, _, _ string) error {
+	p.m.mu.Lock()
+	defer p.m.mu.Unlock()
+	delete(p.m.certificates, domain)
+	return nil
+}
+
+// ServeTLS answers the TLS challenges that HAProxy passes on, until l is closed.
+// The handshake is the whole answer.
+func (m *Manager) ServeTLS(l net.Listener) {
+	cfg := &tls.Config{NextProtos: []string{tlsalpn01.ACMETLS1Protocol}, GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if c := m.certificates[strings.ToLower(hello.ServerName)]; c != nil {
+			return c, nil
+		}
+		return nil, errors.New("no challenge for this domain")
+	}}
+	for {
+		conn, err := l.Accept()
+		if errors.Is(err, net.ErrClosed) {
+			return
+		} else if err != nil {
+			time.Sleep(100 * time.Millisecond) // such as too many open files
+			continue
+		}
+		go func() {
+			defer conn.Close()
+			conn.SetDeadline(time.Now().Add(10 * time.Second))
+			tls.Server(conn, cfg).Handshake()
+		}()
+	}
 }

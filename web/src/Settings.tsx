@@ -49,7 +49,7 @@ export function Settings({ username, version, onLogout }: { username: string; ve
       <section className="glass block">
         <h2>Activity</h2>
         <p>
-          Logins and changes to users, DNS accounts and backups. Changes to apps are in the <a href="#history">history</a>.
+          Logins and changes to users, Cloudflare accounts and backups. Changes to apps are in the <a href="#history">history</a>.
         </p>
         <ul className="rows">
           {activity.map((a) => (

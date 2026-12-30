@@ -307,26 +307,29 @@ test("from first run to restore", async ({ page }) => {
   expect(await servedFor("x.app.test")).toContain("DNS:app.test");
   expect((await visit("app.test")).status).toBe(308);
 
-  // A DNS account, and an automatic certificate from an authority that is down.
+  // A Cloudflare account, and an automatic certificate from an authority that is down.
   await link("Certificates").click();
-  await page.getByRole("button", { name: "Add DNS account" }).click();
-  await dialog.getByLabel("Provider").selectOption("Cloudflare");
-  await dialog.getByLabel(/DNS:Edit/).fill("s3cr3t");
+  await page.getByRole("button", { name: "Add Cloudflare account" }).click();
+  await dialog.getByLabel("API token").fill("s3cr3t");
   await shot(page, "dns-account");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("CF_DNS_API_TOKEN")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit Cloudflare" })).toBeVisible();
   await link("Shop").click();
   await settings("second.test").click();
   await panel.getByLabel("Certificate").selectOption("New, from Let's Encrypt");
   await panel.getByLabel("How to prove").selectOption("DNS check with Cloudflare");
   await panel.getByLabel("How to prove").selectOption("HTTP check");
+  await expect(panel.getByText("port 80 must be reachable")).toBeVisible();
+  await panel.getByLabel("How to prove").selectOption("HTTPS check");
+  await expect(panel.getByText("port 443 must be reachable")).toBeVisible();
   await panel.getByRole("button", { name: "Get certificate" }).click();
   await live("second.test");
   await expect(block("second.test")).toContainText("No certificate yet");
   expect((await visit("second.test")).status).toBe(201);
   await link("Certificates").click();
   await expect(page.getByText("The last attempt failed")).toBeVisible();
+  await expect(page.getByText("Automatic, HTTPS check")).toBeVisible();
   await page.getByRole("button", { name: "Try again now" }).click();
   await expect(page.getByText("The last attempt failed")).toBeVisible();
   await shot(page, "certificates");
@@ -360,7 +363,7 @@ test("from first run to restore", async ({ page }) => {
   await shot(page, "app-phone");
   await page.keyboard.press("Escape");
   await link("Certificates").click();
-  await expect(page.getByRole("heading", { name: "DNS accounts" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cloudflare accounts" })).toBeVisible();
   await fits();
   await page.setViewportSize({ width: 1280, height: 720 });
 

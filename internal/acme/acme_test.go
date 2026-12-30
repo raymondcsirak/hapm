@@ -1,6 +1,7 @@
 package acme
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -21,52 +22,20 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/go-acme/lego/v5/providers/dns"
+	"github.com/miekg/dns"
 
 	"github.com/raymondcsirak/hapm/internal/apply"
 	"github.com/raymondcsirak/hapm/internal/config"
 	"github.com/raymondcsirak/hapm/internal/store"
 )
 
-func TestProvidersMatchLego(t *testing.T) {
-	codes := dns.GetProviderCodes()
-	for _, p := range Providers() {
-		if !slices.Contains(codes, p.Code) {
-			t.Errorf("lego does not know %q; run go generate", p.Code)
-		}
-	}
-	if len(Providers()) < len(codes)-5 {
-		t.Errorf("%d providers, but lego has %d; run go generate", len(Providers()), len(codes))
-	}
-}
-
-func TestCheckConfig(t *testing.T) {
-	if err := CheckConfig("cloudflare", map[string]string{"CF_DNS_API_TOKEN": "x"}); err != nil {
-		t.Error(err)
-	}
-	for name, c := range map[string]struct {
-		provider string
-		config   map[string]string
-	}{
-		"runs a program":   {"exec", map[string]string{"EXEC_PATH": "/bin/sh"}},
-		"unknown setting":  {"cloudflare", map[string]string{"PATH": "/tmp"}},
-		"reads a file":     {"cloudflare", map[string]string{"CF_DNS_API_TOKEN_FILE": "/data/secret.key"}},
-		"nothing":          {"cloudflare", nil},
-		"empty value":      {"cloudflare", map[string]string{"CF_DNS_API_TOKEN": ""}},
-		"unknown provider": {"nope", map[string]string{"A": "b"}},
-	} {
-		if err := CheckConfig(c.provider, c.config); err == nil {
-			t.Errorf("%s: accepted", name)
-		}
-	}
-}
-
 func TestHide(t *testing.T) {
-	err := hide(errors.New("get https://dns.test/?token=a%2Fsecret: a/secret is wrong"), map[string]string{"TOKEN": "a/secret", "N": "1"})
-	if err.Error() != "get https://dns.test/?token=***: *** is wrong" {
+	err := hide(errors.New("a-secret is wrong"), "a-secret")
+	if err.Error() != "*** is wrong" {
 		t.Error(err)
 	}
 }
@@ -172,8 +141,34 @@ func waitFor(t *testing.T, what string, ready func() bool) {
 	t.Fatalf("%s did not happen", what)
 }
 
+// zones starts a DNS server that knows where a zone begins, which Pebble's cannot
+// tell, and asks upstream for everything else. It returns its address.
+func zones(t *testing.T, zone, upstream string) string {
+	t.Helper()
+	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &dns.Server{PacketConn: conn, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		reply := new(dns.Msg).SetReply(q)
+		if q.Question[0].Qtype != dns.TypeSOA {
+			if reply, err := dns.Exchange(q, upstream); err == nil {
+				w.WriteMsg(reply)
+			}
+			return
+		}
+		if q.Question[0].Name == zone {
+			reply.Answer = []dns.RR{&dns.SOA{Hdr: dns.RR_Header{Name: zone, Rrtype: dns.TypeSOA, Class: dns.ClassINET}, Ns: "ns.test.", Mbox: "me.test."}}
+		}
+		w.WriteMsg(reply)
+	})}
+	go srv.ActivateAndServe()
+	t.Cleanup(func() { srv.Shutdown() })
+	return conn.LocalAddr().String()
+}
+
 // Gets certificates from Pebble, Let's Encrypt's test server, through a real
-// HAProxy, with both ways to prove a domain.
+// HAProxy, with every way to prove a domain.
 func TestIssueAndRenew(t *testing.T) {
 	for _, name := range []string{"haproxy", "pebble", "pebble-challtestsrv"} {
 		if _, err := exec.LookPath(name); err != nil && os.Getenv("HAPM_REQUIRE_HAPROXY") == "" {
@@ -218,34 +213,69 @@ func TestIssueAndRenew(t *testing.T) {
 	}
 	defer db.Close()
 	m := New(db, p.Apply, fmt.Sprintf("https://localhost:%d/dir", caPort))
-	m.DNSServers = []string{local(dnsPort)}
-	os.Remove("/run/hapm/acme.sock")
-	l, err := net.Listen("unix", "/run/hapm/acme.sock")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	go http.Serve(l, m)
-
-	// The DNS account talks to this server, which passes records on.
-	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ FQDN, Value string }
-		json.NewDecoder(r.Body).Decode(&in)
-		path, out := "/set-txt", map[string]string{"host": in.FQDN, "value": in.Value}
-		if r.URL.Path == "/cleanup" {
-			path, out = "/clear-txt", map[string]string{"host": in.FQDN}
-		}
-		body, _ := json.Marshal(out)
-		res, err := http.Post("http://"+local(dnsAdmin)+path, "application/json", strings.NewReader(string(body)))
+	m.DNSServers = []string{zones(t, "two.test.", local(dnsPort))}
+	listen := func(socket string) net.Listener {
+		t.Helper()
+		os.Remove(socket)
+		l, err := net.Listen("unix", socket)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { l.Close() })
+		return l
+	}
+	go http.Serve(listen("/run/hapm/acme.sock"), m)
+	go m.ServeTLS(listen("/run/hapm/acme-tls.sock"))
+
+	// Stands in for Cloudflare's API, and passes records on to the DNS server.
+	var records sync.Map // ID -> name
+	relay := func(path string, record map[string]string) {
+		body, _ := json.Marshal(record)
+		res, err := http.Post("http://"+local(dnsAdmin)+path, "application/json", bytes.NewReader(body))
+		if err != nil {
+			t.Error(err)
 			return
 		}
 		res.Body.Close()
+	}
+	api := http.NewServeMux()
+	reply := func(w http.ResponseWriter, result any) {
+		json.NewEncoder(w).Encode(map[string]any{"success": true, "result": result})
+	}
+	api.HandleFunc("GET /zones", func(w http.ResponseWriter, r *http.Request) {
+		if name := r.FormValue("name"); name != "two.test" {
+			t.Errorf("asked for the zone %q", name)
+		}
+		reply(w, []any{map[string]string{"id": "zone", "name": "two.test"}})
+	})
+	api.HandleFunc("POST /zones/zone/dns_records", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Type, Name, Content string }
+		json.NewDecoder(r.Body).Decode(&in)
+		if in.Type != "TXT" {
+			t.Errorf("record of type %q", in.Type)
+		}
+		id := rand.Text()
+		records.Store(id, in.Name+".")
+		relay("/set-txt", map[string]string{"host": in.Name + ".", "value": strings.Trim(in.Content, `"`)})
+		reply(w, map[string]string{"id": id})
+	})
+	api.HandleFunc("DELETE /zones/zone/dns_records/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if name, ok := records.LoadAndDelete(r.PathValue("id")); ok {
+			relay("/clear-txt", map[string]string{"host": name.(string)})
+		}
+		reply(w, nil)
+	})
+	cloudflare := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Authorization"); got != "Bearer good-token" {
+			w.WriteHeader(http.StatusForbidden)
+			fmt.Fprintf(w, `{"success": false, "errors": [{"code": 9109, "message": "Invalid access token %s"}]}`, strings.TrimPrefix(got, "Bearer "))
+			return
+		}
+		api.ServeHTTP(w, r)
 	}))
-	defer relay.Close()
-	account, err := db.SaveDNSCredential(t.Context(), store.DNSCredential{Name: "test", Provider: "httpreq",
-		Config: map[string]string{"HTTPREQ_ENDPOINT": relay.URL}})
+	defer cloudflare.Close()
+	m.Cloudflare = cloudflare.URL
+	account, err := db.SaveDNSCredential(t.Context(), store.DNSCredential{Name: "test", Token: "good-token"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,6 +299,7 @@ func TestIssueAndRenew(t *testing.T) {
 		}
 		add(config.HTTP01, 0, "one.test", "www.one.test")
 		add(config.DNS01, account, "*.two.test", "two.test")
+		add(config.TLSALPN01, 0, "three.test", "www.three.test")
 	})
 
 	visit := func(url string) (*http.Response, string) {
@@ -318,7 +349,7 @@ func TestIssueAndRenew(t *testing.T) {
 		return !slices.ContainsFunc(current(), func(c config.Certificate) bool { return c.PEM == "" })
 	})
 
-	for _, host := range []string{"one.test", "www.one.test", "two.test", "any.two.test"} {
+	for _, host := range []string{"one.test", "www.one.test", "two.test", "any.two.test", "three.test", "www.three.test"} {
 		res, body := visit("https://" + host + "/")
 		if res.StatusCode != 200 || body != "https 127.0.0.1" || res.Header.Get("Strict-Transport-Security") == "" {
 			t.Errorf("https %s: %d %s %v", host, res.StatusCode, body, res.Header)
@@ -335,30 +366,37 @@ func TestIssueAndRenew(t *testing.T) {
 		t.Errorf("an unknown name got an answer: %s", body)
 	}
 
-	// An old certificate is replaced, although the domain redirects to HTTPS.
+	// Old certificates are replaced, although the domains redirect to HTTPS.
 	old, oldKey := selfSigned(t, time.Now().Add(-80*24*time.Hour), time.Now().Add(10*24*time.Hour))
-	change(func(st *config.State) { st.Certificates[0].PEM = old + oldKey })
+	change(func(st *config.State) {
+		st.Certificates[0].PEM, st.Certificates[2].PEM = old+oldKey, old+oldKey
+		// Domains that are passed on share the port with the challenge.
+		st.AddService(config.Service{AppID: st.Apps[0].ID, Enabled: true, Name: "raw", Domains: []string{"raw.test"}, BackendID: st.Backends[0].ID})
+	})
 	m.Wake()
-	waitFor(t, "renewal", func() bool { return current()[0].PEM != old+oldKey })
-	if res, _ := visit("https://one.test/"); res.TLS == nil || res.TLS.PeerCertificates[0].VerifyHostname("one.test") != nil {
-		t.Error("the renewed certificate is not served")
+	for i, host := range map[int]string{0: "one.test", 2: "three.test"} {
+		waitFor(t, "renewal of "+host, func() bool { return current()[i].PEM != old+oldKey })
+		if res, _ := visit("https://" + host + "/"); res.TLS == nil || res.TLS.PeerCertificates[0].VerifyHostname(host) != nil {
+			t.Errorf("the renewed certificate of %s is not served", host)
+		}
+	}
+	// Nobody else gets the certificate of a challenge, or an answer without one.
+	if conn, err := tls.Dial("tcp", local(httpsPort), &tls.Config{ServerName: "three.test", NextProtos: []string{"acme-tls/1"}, InsecureSkipVerify: true}); err == nil {
+		conn.Close()
+		t.Error("there is an answer to a challenge that is over")
 	}
 
-	// A failure is shown, without the token in the URL.
-	broken, err := db.SaveDNSCredential(t.Context(), store.DNSCredential{Name: "broken", Provider: "httpreq",
-		Config: map[string]string{"HTTPREQ_ENDPOINT": "http://127.0.0.1:1/s3cr3t-token"}})
+	// A failure is shown, without the token.
+	broken, err := db.SaveDNSCredential(t.Context(), store.DNSCredential{Name: "broken", Token: "s3cr3t-token"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	change(func(st *config.State) {
-		st.AddCertificate(config.Certificate{Source: config.SourceACME, Challenge: config.DNS01, DNSCredentialID: broken, Domains: []string{"three.test"}})
+		st.AddCertificate(config.Certificate{Source: config.SourceACME, Challenge: config.DNS01, DNSCredentialID: broken, Domains: []string{"x.two.test"}})
 	})
 	m.Wake()
-	waitFor(t, "failure", func() bool { return current()[2].Error != "" })
-	if c := current()[2]; strings.Contains(c.Error, "s3cr3t") || c.Attempts != 1 {
+	waitFor(t, "failure", func() bool { return current()[3].Error != "" })
+	if c := current()[3]; strings.Contains(c.Error, "s3cr3t") || !strings.Contains(c.Error, "Invalid access token") || c.Attempts != 1 {
 		t.Errorf("error is %q after %d attempts", c.Error, c.Attempts)
-	}
-	if os.Getenv("HTTPREQ_ENDPOINT") != "" {
-		t.Error("the settings of the DNS account are still in the environment")
 	}
 }
